@@ -22,6 +22,8 @@
     <button type="button" data-view="calendar" aria-current="page">Calendar</button>
     <button type="button" data-view="agenda">Agenda</button>
     <button type="button" data-view="recipes">Recipes</button>
+    <button type="button" data-view="meals">Meals</button>
+    <button type="button" data-view="groceries">Groceries</button>
     <button type="button" data-view="photos">Photos</button>
     <button type="button" data-view="settings">Settings</button>
   </div>
@@ -104,6 +106,27 @@
       <div id="recipe-list" class="recipe-grid"></div>
     </div>
   </section>
+  <section id="meals-view" class="household-view meal-view" hidden>
+    <header class="view-header"><h1>Meal plan</h1><button id="meal-grocery-open" class="primary" hidden>Grocery list</button></header>
+    <p id="meal-status" role="status"></p>
+    <div id="meal-tools" hidden>
+      <div class="week-toolbar">
+        <button id="meal-prev" class="secondary" aria-label="Previous meal week">‹</button><h2 id="meal-week-label"></h2><button id="meal-next" class="secondary" aria-label="Next meal week">›</button><button id="meal-today" class="secondary">This week</button>
+      </div>
+      <div id="meal-days"></div>
+    </div>
+  </section>
+  <section id="groceries-view" class="household-view meal-view" hidden>
+    <header class="view-header"><h1>Groceries</h1><button id="grocery-meals-open" class="secondary" hidden>Meal plan</button></header>
+    <p id="grocery-status" role="status"></p>
+    <div id="grocery-tools" hidden>
+      <div class="week-toolbar"><button id="grocery-prev" class="secondary" aria-label="Previous grocery week">‹</button><h2 id="grocery-week-label"></h2><button id="grocery-next" class="secondary" aria-label="Next grocery week">›</button><button id="grocery-today" class="secondary">This week</button></div>
+      <form id="grocery-add-form"><input id="grocery-add" maxlength="300" required placeholder="Add a grocery item…" aria-label="Grocery item"><button id="grocery-add-button" class="primary" type="submit">Add</button></form>
+      <div id="grocery-summary" aria-live="polite"></div>
+      <div id="grocery-items"></div>
+      <details id="grocery-warnings" hidden><summary>Review meal quantities</summary><ul id="grocery-warning-list"></ul></details>
+    </div>
+  </section>
   <section id="settings-view" class="household-view" hidden>
     <header class="view-header"><h1>Settings</h1></header>
     <section id="google-panel" class="google-panel" hidden>
@@ -181,8 +204,27 @@
   </form>
 </dialog>
 <dialog id="recipe-detail" class="recipe-dialog">
-  <div class="recipe-actions"><button id="recipe-detail-close" class="secondary">Close</button><button id="recipe-edit" class="secondary">Edit</button><button id="recipe-delete" class="secondary">Delete</button></div>
+  <div class="recipe-actions"><button id="recipe-detail-close" class="secondary">Close</button><button id="recipe-plan" class="primary">Plan meal</button><button id="recipe-edit" class="secondary">Edit</button><button id="recipe-delete" class="secondary">Delete</button></div>
   <div id="recipe-detail-body"></div>
+</dialog>
+<dialog id="meal-editor" class="recipe-dialog" aria-labelledby="meal-editor-heading">
+  <h2 id="meal-editor-heading">Plan a meal</h2>
+  <form id="meal-form">
+    <div class="form-cols"><label>Date<input id="meal-date" type="date" required min="1900-01-01" max="2199-12-31"></label>
+      <label>Meal<select id="meal-slot"><option>Breakfast</option><option>Lunch</option><option>Dinner</option><option>Snack</option></select></label></div>
+    <label>Recipe<select id="meal-recipe"><option value="">Custom meal (no recipe)</option></select></label>
+    <label id="meal-custom-label">Meal name<input id="meal-custom" maxlength="180"></label>
+    <label>Servings<input id="meal-servings" type="number" min="1" max="1000" step="1" placeholder="Optional"></label>
+    <p id="meal-serving-note"></p>
+    <label>Notes<textarea id="meal-notes" rows="3" maxlength="1000"></textarea></label>
+    <p id="meal-editor-status" role="status"></p>
+    <div class="recipe-actions"><button id="meal-cancel" class="secondary" type="button">Cancel</button><button id="meal-save" class="primary" type="submit">Save meal</button></div>
+  </form>
+</dialog>
+<dialog id="meal-detail" class="recipe-dialog" aria-labelledby="meal-detail-title">
+  <h2 id="meal-detail-title"></h2><p id="meal-detail-when"></p><p id="meal-detail-notes"></p>
+  <div class="recipe-actions"><button id="meal-cook" class="primary">Cook recipe</button><button id="meal-edit" class="secondary">Edit meal</button><button id="meal-delete" class="secondary">Remove meal</button><button id="meal-close" class="secondary">Close</button></div>
+  <p id="meal-detail-status" role="status"></p>
 </dialog>
 <dialog id="event-dialog" aria-labelledby="event-title">
   <h2 id="event-title"></h2>
@@ -219,6 +261,7 @@
 <script src="household.js"></script>
 <script src="google.js"></script>
 <script src="recipes.js"></script>
+<script src="meals.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

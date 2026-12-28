@@ -98,6 +98,36 @@ class HouseholdHTTP(unittest.TestCase):
             mock.assert_called_once()
         self.assertEqual(self.request("POST","/api/recipes/transcript",{"transcript":"test","video_source":"https://bad.example"},headers)[0],400)
 
+    def test_meal_calendar_and_shared_groceries(self):
+        from datetime import date, timedelta
+        today=date.today()
+        first=today-timedelta(days=(today.weekday()-6)%7)
+        week=first.isoformat()
+        self.assertEqual(self.request("GET","/api/meals")[0],401)
+        self.assertEqual(self.request("GET","/api/groceries")[0],401)
+        headers=self.login()
+        second=self.login()
+        recipe={"title":"Pasta","servings":2,"ingredients":["2 cups pasta","100 g cheese"],"steps":["Cook."]}
+        saved=json.loads(self.request("POST","/api/recipes/save",{"recipe":recipe},headers)[2])
+        payload={"meal":{"date":today.isoformat(),"slot":"Dinner","recipeId":saved["id"],"servings":4}}
+        self.assertEqual(self.request("POST","/api/meals/save",payload,{"Cookie":headers["Cookie"],**JSON_HEADERS})[0],403)
+        code,_,body=self.request("POST","/api/meals/save",payload,headers)
+        self.assertEqual(code,200,body)
+        meal=json.loads(body)
+        self.app.fetch_calendar=lambda:{"first":week,"weeks":4,"events":[],"errors":[]}
+        result=json.loads(self.request("GET","/api/calendar",headers=second)[2])
+        self.assertEqual(result["events"][0]["mealId"],meal["id"])
+        self.assertEqual(result["events"][0]["title"],"Dinner: Pasta")
+        grocery=json.loads(self.request("GET","/api/groceries?week="+week,headers=second)[2])
+        self.assertEqual({x["text"] for x in grocery["items"]},{"4 cups pasta","200 g cheese"})
+        key=grocery["items"][0]["id"]
+        self.assertEqual(self.request("POST","/api/groceries",{"week":week,"action":"state","id":key,"state":"checked"},second)[0],200)
+        shared=json.loads(self.request("GET","/api/groceries?week="+week,headers=headers)[2])
+        self.assertEqual(next(x for x in shared["items"] if x["id"]==key)["state"],"checked")
+        self.assertEqual(self.request("POST","/api/meals/delete",{"id":meal["id"]},headers)[0],200)
+        self.assertEqual(json.loads(self.request("GET","/api/calendar",headers=second)[2])["events"],[])
+        self.assertEqual(json.loads(self.request("GET","/api/groceries?week="+week,headers=second)[2])["items"],[])
+
     def test_recipes_private_crud(self):
         self.assertEqual(self.request("GET","/api/recipes")[0],401)
         headers=self.login()

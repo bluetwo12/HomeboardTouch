@@ -403,3 +403,5 @@ a network-only mobile PWA foundation. See the [Google Calendar setup](docs/GOOGL
 supported; the existing `config.json` is compatible and new features are optional.
 
 The development branch also includes a private recipe library and optional local video/caption extraction, social video link imports, and a PWA share target. See [Recipes and local AI setup](docs/RECIPES.md).
+
+Plan meals, see them in the household calendar and share a weekly shopping checklist: [Meals and groceries](docs/MEALS.md).

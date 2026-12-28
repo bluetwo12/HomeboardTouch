@@ -176,6 +176,7 @@ function eventButton(ev, cls) {
   button.type = "button";
   button.setAttribute("aria-label", eventLabel(ev));
   button.addEventListener("click", () => {
+    if(ev.source==="meal"&&ev.mealId) { openMealDetail(ev.mealId); return; }
     $("event-title").textContent = eventLabel(ev);
     $("event-calendar").textContent = ev.calendar || "";
     const end = ev.allDay ? new Date(ev.e.getFullYear(), ev.e.getMonth(), ev.e.getDate() - 1) : ev.e;

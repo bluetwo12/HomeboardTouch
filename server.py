@@ -41,6 +41,7 @@ from google_calendar import GoogleCalendar, GoogleError
 from recipes import RecipeStore, import_url
 from recipe_video import VideoJobs, MAX_VIDEO
 from recipe_links import first_url, import_link, platform
+from meal_planning import MealStore, day
 
 ROOT = Path(__file__).parent
 STATIC = ROOT / "static"
@@ -50,6 +51,7 @@ AUTH = HouseholdAuth(DATA_DIR)
 TOKENS_FILE = DATA_DIR / "tokens.json"
 PHOTOS_DIR = DATA_DIR / "photos"
 RECIPES = RecipeStore(DATA_DIR)
+MEALS = MealStore(RECIPES)
 VIDEO = VideoJobs(CONFIG.get("recipe_ai", {}))
 PORT = CONFIG.get("port", 8080)
 REDIRECT = "http://127.0.0.1:{port}/auth/{svc}/callback"
@@ -821,6 +823,21 @@ class Handler(BaseHTTPRequestHandler):
                     except GoogleError:
                         return self.redirect("/?view=settings&kiosk=0&google=failed")
                 return self.send(404, {"error":"Not found."})
+            if path.startswith("/api/meals") or path == "/api/groceries":
+                if not self.signed_in():
+                    return self.send(403, {"error":"Enable household sign-in to use meal planning."})
+                week_start = CONFIG["calendar"].get("week_start","sunday")
+                today = date.today()
+                current_week = (today-timedelta(days=(today.weekday()-(6 if week_start=="sunday" else 0))%7)).isoformat()
+                week = params.get("week") or current_week
+                if path == "/api/meals":
+                    meals = [{k:v for k,v in meal.items() if k!="recipe"} for meal in MEALS.week(week)]
+                    return self.send(200, {"meals":meals, "week":week, "currentWeek":current_week})
+                if path == "/api/meals/detail":
+                    return self.send(200, MEALS.get(params.get("id")))
+                if path == "/api/groceries":
+                    return self.send(200, {**MEALS.grocery(week), "currentWeek":current_week})
+                return self.send(404, {"error":"Not found."})
             if path.startswith("/api/recipes"):
                 if not self.signed_in():
                     return self.send(403, {"error": "Enable household sign-in to use recipes."})
@@ -860,7 +877,12 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/config":
                 return self.send(200, CONFIG.get("display", {}))
             if path == "/api/calendar":
-                return self.send(200, cached("cal", CONFIG["calendar"].get("refresh_minutes", 10) * 60, fetch_calendar))
+                base = cached("cal", CONFIG["calendar"].get("refresh_minutes", 10) * 60, fetch_calendar)
+                if self.signed_in():
+                    first = day(base["first"])
+                    entries = MEALS.calendar_events(first,first+timedelta(days=base["weeks"]*7))
+                    return self.send(200, {**base,"events":sorted(base["events"]+entries,key=lambda e:(e["start"],e["title"]))})
+                return self.send(200, base)
             if path == "/api/weather":
                 return self.send(200, cached("wx", 15 * 60, fetch_weather))
             if path == "/api/fitbit":
@@ -933,6 +955,20 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send(404, {"error":"Not found."})
                 _cache.pop("cal", None)
                 return self.send(200, {"ok":True})
+            if path.startswith("/api/meals/") or path == "/api/groceries":
+                if not self.signed_in():
+                    return self.send(403, {"error":"Enable household sign-in to use meal planning."})
+                data = self.read_json()
+                if not isinstance(data,dict):
+                    raise ValueError("Invalid meal or grocery request.")
+                if path == "/api/meals/save":
+                    return self.send(200, MEALS.save(data.get("meal"),data.get("id")))
+                if path == "/api/meals/delete":
+                    MEALS.delete(data.get("id"))
+                    return self.send(200, {"ok":True})
+                if path == "/api/groceries":
+                    return self.send(200, MEALS.grocery_change(data.get("week"),data))
+                return self.send(404, {"error":"Not found."})
             if path.startswith("/api/recipes/"):
                 if not self.signed_in():
                     return self.send(403, {"error": "Enable household sign-in to use recipes."})

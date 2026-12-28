@@ -50,6 +50,7 @@ async function initHousehold() {
   $("settings-form").addEventListener("submit", saveSettings);
   initGoogleEvents();
   initRecipes();
+  initMeals();
   refreshGoogleStatus().catch(console.warn);
   const view = new URLSearchParams(location.search).get("view");
   selectView(location.hash.startsWith("#recipe-import=") || view === "recipes" ? "recipes" : view === "settings" ? "settings" : "calendar");
@@ -57,7 +58,7 @@ async function initHousehold() {
 }
 
 function selectView(name) {
-  if (!["calendar","agenda","recipes","photos","settings"].includes(name)) return;
+  if (!["calendar","agenda","recipes","meals","groceries","photos","settings"].includes(name)) return;
   activeView = name;
   const version = ++viewVersion;
   $("board").hidden = name !== "calendar";
@@ -72,6 +73,8 @@ function selectView(name) {
   resetIdle();
   if (name === "agenda") renderAgenda();
   if (name === "recipes") loadRecipes(version);
+  if (name === "meals") loadMeals(version);
+  if (name === "groceries") loadGroceries(version);
   if (name === "photos") loadPhotoGallery(version);
   if (name === "settings") { loadSettings(version); loadGoogleSettings(version); }
 }

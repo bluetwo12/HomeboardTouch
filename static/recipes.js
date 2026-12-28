@@ -28,6 +28,12 @@ function initRecipes() {
   $("recipe-import").addEventListener("cancel",e=>{if($("recipe-import-cancel").disabled)e.preventDefault();});
   $("recipe-import-cancel").onclick = () => $("recipe-import").close();
   $("recipe-detail-close").onclick = () => $("recipe-detail").close();
+  $("recipe-plan").onclick = () => {
+    const recipe=currentRecipe, count=$("recipe-detail-body").querySelector("input[type=number]");
+    const servings=count&&Number.isInteger(count.valueAsNumber)&&count.valueAsNumber>=1&&count.valueAsNumber<=1000?count.valueAsNumber:recipe.servings;
+    $("recipe-detail").close();
+    selectView("meals"); openMealEditor({recipeId:recipe.id,recipe,servings});
+  };
   $("recipe-edit").onclick = () => { $("recipe-detail").close(); openRecipeEditor(currentRecipe); };
   $("recipe-delete").onclick = async () => {
     if (!confirm("Delete this recipe?")) return;
@@ -196,17 +202,26 @@ function scaledIngredient(line, factor) {
   const number=m[1].split(" ").reduce((n,x)=>{const [a,b]=x.split("/").map(Number);return n+(b?a/b:a);},0);
   return Number((number*factor).toFixed(3))+" "+line.slice(m[0].length);
 }
-function openRecipeDetail(r) {
-  currentRecipe=r; const body=$("recipe-detail-body"); body.replaceChildren(el("h2",null,r.title));
+function openRecipeDetail(r, options={}) {
+  currentRecipe=r;
+  $("recipe-plan").hidden=!!options.readOnly;
+  $("recipe-edit").hidden=!!options.readOnly;
+  $("recipe-delete").hidden=!!options.readOnly; const body=$("recipe-detail-body"); body.replaceChildren(el("h2",null,r.title));
   if(r.photo) {const img=el("img","recipe-detail-photo");img.src=recipeImage(r.photo);img.alt=r.title;body.append(img);}
   if(r.duration) body.append(el("p",null,r.duration));
   const ingredients=el("ul","recipe-ingredients-list"), render=(factor=1)=>{ingredients.replaceChildren();r.ingredients.forEach(x=>ingredients.append(el("li",null,scaledIngredient(x,factor))));};
-  if(r.servings) {
-    const label=el("label",null,"Servings "), count=el("input");count.type="number";count.min=1;count.max=1000;count.value=r.servings;
+  if(options.readOnly) {
+    if(options.servings) body.append(el("p",null,"Planned servings: "+options.servings));
+    if(!r.servings) body.append(el("p",null,"Original servings are unknown; quantities are not scaled."));
+    else if(options.servings&&options.servings!==r.servings) body.append(el("p",null,"Quantities are scaled when recognizable. Review ambiguous ingredients; directions remain unchanged."));
+  } else if(r.servings) {
+    const label=el("label",null,"Servings "), count=el("input");count.type="number";count.min=1;count.max=1000;count.value=options.servings||r.servings;
     count.oninput=()=>{if(count.valueAsNumber>=1&&count.valueAsNumber<=1000) render(count.valueAsNumber/r.servings);};
     label.append(count);body.append(label,el("p",null,"Recognized quantities scale; other quantities and directions stay unchanged."));
   }
-  body.append(el("h3",null,"Ingredients"),ingredients);render();
+  body.append(el("h3",null,"Ingredients"),ingredients);
+  if(options.readOnly&&Array.isArray(options.ingredients)) options.ingredients.forEach(x=>ingredients.append(el("li",null,x)));
+  else render(r.servings&&options.servings?options.servings/r.servings:1);
   const steps=el("ol","recipe-cooking-steps");r.steps.forEach(step=>{const li=el("li");const label=el("label","check-line");const check=el("input");check.type="checkbox";label.append(check,el("span",null,step));li.append(label);steps.append(li);});
   body.append(el("h3",null,"Cooking steps"),steps);
   if(r.notes) body.append(el("h3",null,"Notes"),el("p","recipe-notes",r.notes));
