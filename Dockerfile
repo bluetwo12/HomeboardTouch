@@ -4,7 +4,7 @@ WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends tzdata && rm -rf /var/lib/apt/lists/*
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
-COPY server.py homeboard_features.py config.example.json ./
+COPY server.py homeboard_features.py household_auth.py household_settings.py photo_upload.py config.example.json ./
 COPY static ./static
 RUN mkdir /data && chown 1000:1000 /data
 USER 1000:1000

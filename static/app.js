@@ -30,6 +30,7 @@ const fmtTime = (d) => cfg.clock_24h
 
 async function getJSON(name, url) {
   const r = await fetch(url);
+  if (r.status === 401) { goToLogin(); throw new Error("Sign in required."); }
   const text = await r.text();
   if (!r.ok) throw new Error(`${url}: ${text}`);
   const changed = last[name] !== text;
@@ -42,7 +43,7 @@ async function getJSON(name, url) {
 let shownMinute = "", shownDay = "";
 function tick() {
   const now = new Date();
-  const minute = fmtTime(now).replace(/[ap]$/, "");
+  const minute = fmtTime(now);
   if (minute !== shownMinute) {
     shownMinute = minute;
     $("clock").textContent = minute;
@@ -166,6 +167,7 @@ function renderCalendar() {
     cells.push(cell);
   }
   $("grid").replaceChildren(...cells);
+  renderAgenda();
 }
 
 // Calendar feeds remain read-only; details work with touch, mouse and keyboard.
@@ -230,13 +232,12 @@ function stopFrame() {
 }
 function resetIdle() {
   clearTimeout(idleTimer);
-  if (IS_KIOSK && cfg.screensaver?.enabled && frame.hidden && !asleep) {
+  if (IS_KIOSK && ["calendar","agenda"].includes(activeView) && cfg.screensaver?.enabled && frame.hidden && !asleep) {
     idleTimer = setTimeout(startFrame, Math.max(10, Number(cfg.screensaver.idle_seconds) || 120) * 1000);
   }
 }
 function setupFrame() {
-  if (!cfg.screensaver?.enabled) return;
-  $("frame-open").hidden = false;
+  $("frame-open").hidden = !cfg.screensaver?.enabled;
   $("frame-open").addEventListener("click", startFrame);
   frame.addEventListener("click", stopFrame);
   document.addEventListener("keydown", (e) => {
@@ -289,7 +290,7 @@ async function loadSpotify() {
 }
 
 async function spotify(action) {
-  await fetch(`/api/spotify/${action}`, { method: "POST" }).catch(console.warn);
+  await requestJSON(`/api/spotify/${action}`, { method: "POST", headers: writeHeaders() }).catch(console.warn);
   setTimeout(loadSpotify, 700);
 }
 
@@ -360,16 +361,35 @@ const whenAwake = (fn) => () => { if (!asleep) fn(); };
 
 // ---------- boot ----------
 
+async function refreshDisplay() {
+  try {
+    const {data,changed} = await getJSON("display","/api/config");
+    if (!changed) return;
+    cfg = { clock_24h:true, ...data };
+    $("bg").style.backgroundImage = cfg.background ? `url("${cfg.background}")` : "";
+    $("bg").style.setProperty("--dim", cfg.background_dim ?? 0.15);
+    $("frame-open").hidden = !cfg.screensaver?.enabled;
+    $("photo-preview").hidden = !cfg.screensaver?.enabled;
+    if (!cfg.screensaver?.enabled && !frame.hidden) stopFrame();
+    resetIdle();
+    tick();
+    renderCalendar();
+  } catch (e) { console.warn(e); }
+}
+
 (async () => {
   try {
-    cfg = { ...cfg, ...(await (await fetch("/api/config")).json()) };
-    if (cfg.background) $("bg").style.backgroundImage = `url("${cfg.background}")`;
-    if (cfg.background_dim != null) $("bg").style.setProperty("--dim", cfg.background_dim);
-  } catch (e) { console.warn(e); }
-
+    if (!await initHousehold()) return;
+  } catch (e) {
+    $("board").textContent = "Unable to connect to Homeboard. Reload to retry.";
+    console.warn(e);
+    return;
+  }
+  await refreshDisplay();
   setupFrame();
   tick();
   setInterval(tick, 1000);
+  setInterval(refreshDisplay, 60000);
   loadCalendar(); setInterval(loadCalendar, 5 * 60000);
   loadWeather();  setInterval(loadWeather, 15 * 60000);
   loadFitbit();   setInterval(whenAwake(loadFitbit), 5 * 60000);

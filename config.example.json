@@ -1,5 +1,6 @@
 {
   "port": 8080,
+  "auth": { "enabled": false, "secure_cookie": true },
 
   "display": {
     "background": "backgrounds/background-1366.jpg",

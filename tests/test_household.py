@@ -1,0 +1,160 @@
+import importlib.util
+import io
+import json
+import os
+import tempfile
+import threading
+import unittest
+from http.client import HTTPConnection
+from pathlib import Path
+from unittest.mock import patch
+
+from PIL import Image
+
+from household_auth import HouseholdAuth, set_password
+from household_settings import preferences
+
+PASSWORD = "local-test-password"
+JSON_HEADERS = {"Content-Type": "application/json", "X-Homeboard-Request": "1"}
+
+
+class HouseholdHTTP(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        config = json.loads(Path("config.example.json").read_text())
+        config["auth"] = {"enabled": True, "secure_cookie": True}
+        config["fitbit"]["client_secret"] = "private-fixture"
+        config["calendar"]["feeds"] = []
+        (self.root / "config.json").write_text(json.dumps(config))
+        set_password(self.root, PASSWORD)
+        spec = importlib.util.spec_from_file_location("household_test_server", Path("server.py"))
+        self.app = importlib.util.module_from_spec(spec)
+        with patch.dict(os.environ, {"HOMEBOARD_DATA_DIR": str(self.root)}):
+            spec.loader.exec_module(self.app)
+        self.server = self.app.Server(("127.0.0.1", 0), self.app.Handler)
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+        self.addCleanup(self.stop_server)
+
+    def stop_server(self):
+        self.server.shutdown()
+        self.server.server_close()
+        self.thread.join(timeout=5)
+
+    def request(self, method, path, data=None, headers=None):
+        headers = dict(headers or {})
+        if isinstance(data, dict):
+            data = json.dumps(data).encode()
+        con = HTTPConnection("127.0.0.1", self.server.server_port, timeout=5)
+        try:
+            con.request(method, path, body=data, headers=headers)
+            response = con.getresponse()
+            return response.status, dict(response.getheaders()), response.read()
+        finally:
+            con.close()
+
+    def login(self):
+        status, headers, body = self.request("POST", "/api/login", {"password": PASSWORD}, JSON_HEADERS)
+        self.assertEqual(status, 200, body)
+        issued = headers["Set-Cookie"]
+        self.assertIn("HttpOnly", issued)
+        self.assertIn("SameSite=Lax", issued)
+        self.assertIn("Secure", issued)
+        cookie = issued.split(";", 1)[0]
+        status, _, body = self.request("GET", "/api/session", headers={"Cookie":cookie})
+        self.assertEqual(status, 200)
+        data = json.loads(body)
+        self.assertTrue(data["authenticated"])
+        return {"Cookie":cookie, "X-CSRF-Token":data["csrf"], **JSON_HEADERS}
+
+    def test_private_routes_and_public_login_assets(self):
+        status, headers, _ = self.request("GET", "/?kiosk=1")
+        self.assertEqual(status, 302)
+        self.assertIn("/login.html?", headers["Location"])
+        self.assertIn("kiosk%3D1", headers["Location"])
+        for path in ["/api/calendar", "/api/config", "/api/photos", "/api/settings", "/api/packages", "/api/weather", "/api/fitbit", "/api/spotify", "/auth/spotify", "/app.js", "/static/../config.json"]:
+            with self.subTest(path=path):
+                self.assertEqual(self.request("GET", path)[0], 401)
+        for path in ["/login.html", "/login.js", "/household.css", "/manifest.webmanifest", "/sw.js", "/icons/homeboard-192.png"]:
+            self.assertEqual(self.request("GET", path)[0], 200)
+        self.assertEqual(self.request("POST", "/api/photos/upload", b"photo", {"Content-Type":"image/jpeg"})[0], 401)
+        self.assertEqual(self.request("POST", "/api/settings", {}, JSON_HEADERS)[0], 401)
+
+    def test_login_csrf_logout_and_expiry(self):
+        self.assertEqual(self.request("POST", "/api/login", {"password":PASSWORD}, {"Content-Type":"application/json"})[0], 400)
+        self.assertEqual(self.request("POST", "/api/login", {"password":"wrong-password-here"}, JSON_HEADERS)[0], 401)
+        headers = self.login()
+        self.assertEqual(self.request("GET", "/", headers=headers)[0], 200)
+        self.assertEqual(self.request("POST", "/api/settings", preferences(self.app.CONFIG), {"Cookie":headers["Cookie"], **JSON_HEADERS})[0], 403)
+        self.assertEqual(self.request("POST", "/api/logout", headers={"Cookie":headers["Cookie"]})[0], 403)
+        token = headers["Cookie"].split("=", 1)[1]
+        self.assertTrue(HouseholdAuth(self.root).valid(token)) # sessions survive process restart
+        self.assertEqual(self.request("POST", "/api/logout", headers=headers)[0], 200)
+        self.assertFalse(HouseholdAuth(self.root).valid(token))
+        self.assertEqual(self.request("GET", "/api/calendar", headers=headers)[0], 401)
+
+    def test_settings_validate_persist_and_preserve_secrets(self):
+        headers = self.login()
+        status, _, body = self.request("GET", "/api/settings", headers=headers)
+        self.assertEqual(status, 200)
+        self.assertNotIn(b"private-fixture", body)
+        values = json.loads(body)
+        values["weeks"] = 7
+        self.assertEqual(self.request("POST", "/api/settings", values, headers)[0], 400)
+        values["weeks"] = 2
+        values["screensaver"]["enabled"] = True
+        values["emoji_rules"] = [{"emoji":"📗", "keywords":["Book club"]}]
+        values["fitbit"] = {"client_secret":"overwrite"}
+        self.assertEqual(self.request("POST", "/api/settings", values, headers)[0], 400)
+        del values["fitbit"]
+        self.assertEqual(self.request("POST", "/api/settings", values, headers)[0], 200)
+        saved = json.loads((self.root/"config.json").read_text())
+        self.assertEqual(saved["calendar"]["weeks"], 2)
+        self.assertEqual(saved["calendar"]["emoji_rules"], values["emoji_rules"])
+        self.assertTrue(saved["display"]["screensaver"]["enabled"])
+        self.assertEqual(saved["fitbit"]["client_secret"], "private-fixture")
+        self.assertEqual(self.app.CONFIG["calendar"]["weeks"], 2)
+
+    def test_photo_upload_and_dedup(self):
+        headers = self.login() | {"Content-Type":"image/png"}
+        stream = io.BytesIO()
+        Image.new("RGB",(100,80),"red").save(stream,format="PNG")
+        picture = stream.getvalue()
+        self.assertEqual(self.request("POST","/api/photos/upload",b"not an image",headers)[0],400)
+        self.assertEqual(self.request("POST","/api/photos/upload",picture,{k:v for k,v in headers.items() if k!="X-CSRF-Token"})[0],403)
+        status, _, body = self.request("POST","/api/photos/upload",picture,headers)
+        self.assertEqual(status,201,body)
+        info = json.loads(body)
+        self.assertFalse(info["duplicate"])
+        status, _, body = self.request("POST","/api/photos/upload",picture,headers)
+        self.assertEqual(status,200)
+        self.assertTrue(json.loads(body)["duplicate"])
+        status, _, body = self.request("GET","/api/photos",headers=headers)
+        self.assertEqual(json.loads(body)["photos"],[info["photo"]])
+        status, response_headers, body = self.request("GET",info["photo"],headers=headers)
+        self.assertEqual(status,200)
+        self.assertEqual(response_headers["Content-Type"],"image/jpeg")
+        with Image.open(io.BytesIO(body)) as image:
+            self.assertEqual(image.size,(100,80))
+            self.assertFalse(image.getexif())
+        self.assertEqual(self.request("GET",info["photo"])[0],401)
+
+    def test_password_rotation_and_missing_credentials_fail_closed(self):
+        headers = self.login()
+        set_password(self.root,"another-local-password")
+        self.assertEqual(self.request("GET","/api/settings",headers=headers)[0],401)
+        (self.root/"household-auth.json").unlink()
+        self.assertEqual(self.request("POST","/api/login",{"password":PASSWORD},JSON_HEADERS)[0],503)
+        self.assertEqual(self.request("GET","/api/settings")[0],401)
+
+    def test_login_throttle(self):
+        for _ in range(8):
+            self.assertTrue(self.app.AUTH.allow_attempt("test-device"))
+        self.assertFalse(self.app.AUTH.allow_attempt("test-device"))
+        self.assertTrue(self.app.AUTH.allow_attempt("another-device"))
+
+
+if __name__ == "__main__":
+    unittest.main()

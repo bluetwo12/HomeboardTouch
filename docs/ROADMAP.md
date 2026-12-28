@@ -22,6 +22,15 @@ Skylight Calendar and ReciMe, with its own interface and no required paid servic
 
 ## Milestones and acceptance criteria
 
+Development status: phase 1 complete in code. Phase 2 now includes original
+Calendar/Agenda/Photos/Settings navigation, shared-password sign-in, protected
+settings, 30-day sessions, and PWA manifest/network-only service worker. Separate
+household roles and physical phone installation/TLS deployment remain unverified.
+Phase 4 has an initial authenticated multi-select JPEG/PNG/WebP upload with
+normalization and deduplication; albums, deletion and HEIC remain open.
+Phase 3 (Google Calendar API) is the next major integration and is not implemented.
+The stable branch is unchanged.
+
 | Phase | Scope | Acceptance |
 |---|---|---|
 | 1 (this branch) | Docker packaging, persistent data path, touch event details, keyword emoji rules, local photo frame/clock, narrow-screen layout | Run existing app with existing config or with a separate data directory; existing endpoint contracts preserved with additive calendar fields. |
@@ -47,7 +56,7 @@ prefer private network access (e.g. Tailscale) if outside-home access is needed.
 
 ## Credentials and setup
 
-- GitHub repository write authorization is needed to publish a development branch.
+- GitHub repository write authorization has been configured for the development branch.
   Do not paste personal access tokens in chat or put credentials in the repository.
 - For the future Google Calendar API: create a Google Cloud project, enable Calendar
   API, configure OAuth consent, create a web OAuth client with exact redirect URI,

@@ -3,15 +3,29 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#12251f">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icons/homeboard-192.png">
 <title>Homeboard</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/weather-icons/2.0.12/css/weather-icons.min.css">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="household.css">
 </head>
 <body>
 <div id="bg"></div>
+<nav id="navigation" aria-label="Main navigation">
+  <span class="nav-brand"><span aria-hidden="true" class="nav-mark">⌂</span> Homeboard</span>
+  <div class="nav-links">
+    <button type="button" data-view="calendar" aria-current="page">Calendar</button>
+    <button type="button" data-view="agenda">Agenda</button>
+    <button type="button" data-view="photos">Photos</button>
+    <button type="button" data-view="settings">Settings</button>
+  </div>
+  <button type="button" id="sign-out" hidden>Sign out</button>
+</nav>
 <main id="board">
   <section id="calendar">
     <div id="dow"></div>
@@ -63,6 +77,55 @@
     </div>
   </aside>
 </main>
+<main id="household-panel" hidden>
+  <section id="agenda-view" class="household-view" hidden>
+    <header class="view-header"><h1>Upcoming events</h1></header>
+    <div id="agenda-list" aria-live="polite"></div>
+  </section>
+  <section id="photos-view" class="household-view" hidden>
+    <header class="view-header"><h1>Photos</h1><button type="button" id="photo-preview" class="primary" hidden>Play slideshow</button></header>
+    <form id="photo-upload-form" hidden>
+      <label for="photo-select">Add photos from this device</label>
+      <input id="photo-select" type="file" accept="image/jpeg,image/png,image/webp" multiple required>
+      <button type="submit" id="upload-photos" class="primary">Upload selected photos</button>
+      <p id="upload-status" role="status" aria-live="polite"></p>
+    </form>
+    <p id="photo-status" role="status"></p>
+    <div id="photo-gallery" class="photo-gallery"></div>
+  </section>
+  <section id="settings-view" class="household-view" hidden>
+    <header class="view-header"><h1>Settings</h1></header>
+    <p id="settings-status" role="status"></p>
+    <form id="settings-form" hidden>
+      <fieldset>
+        <legend>Display</legend>
+        <label class="check-line"><input type="checkbox" id="setting-clock"> 24-hour clock</label>
+        <label for="setting-dim">Background dimming <span id="setting-dim-label"></span></label>
+        <input type="range" id="setting-dim" min="0" max="0.9" step="0.05">
+      </fieldset>
+      <fieldset>
+        <legend>Photo frame</legend>
+        <label class="check-line"><input type="checkbox" id="setting-frame"> Enable screensaver</label>
+        <div class="form-cols">
+          <label>Idle timeout (seconds)<input type="number" id="setting-idle" min="10" max="3600" required></label>
+          <label>Photo duration (seconds)<input type="number" id="setting-photo" min="5" max="600" required></label>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>Calendar</legend>
+        <div class="form-cols">
+          <label>Week starts on<select id="setting-week-start"><option value="sunday">Sunday</option><option value="monday">Monday</option></select></label>
+          <label>Weeks to display<input type="number" id="setting-weeks" min="1" max="6" required></label>
+        </div>
+        <h2>Automatic event emojis</h2>
+        <p>Enter comma-separated keywords. The first matching rule wins.</p>
+        <div id="emoji-rules"></div>
+        <button type="button" id="add-rule" class="secondary">+ Add rule</button>
+      </fieldset>
+      <div class="save-line"><button type="submit" id="save-settings" class="primary">Save settings</button><p id="save-status" role="status" aria-live="polite"></p></div>
+    </form>
+  </section>
+</main>
 <dialog id="event-dialog" aria-labelledby="event-title">
   <h2 id="event-title"></h2>
   <p id="event-calendar"></p>
@@ -78,6 +141,7 @@
   <span class="frame-hint">Touch to return</span>
 </button>
 <div id="sleep" hidden></div>
+<script src="household.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

@@ -7,3 +7,7 @@ packages.json
 photos/
 data/
 *.log
+household-auth.json
+household-sessions.sqlite3*
+.homeboard-*
+node_modules/

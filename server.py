@@ -8,6 +8,7 @@ import email
 import email.policy
 import email.utils
 import imaplib
+import hmac
 import json
 import mimetypes
 import os
@@ -23,6 +24,7 @@ import urllib.parse
 import urllib.request
 from datetime import date, datetime, timedelta
 from html.parser import HTMLParser
+from http.cookies import SimpleCookie, CookieError
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -30,12 +32,16 @@ import certifi
 import icalendar
 import recurring_ical_events
 
-from homeboard_features import PHOTO_TYPES, event_emoji, photo_file, photo_urls
+from homeboard_features import MAX_PHOTO_BYTES, PHOTO_TYPES, event_emoji, photo_file, photo_urls
+from household_auth import COOKIE, SESSION_SECONDS, HouseholdAuth, write_private_json
+from household_settings import preferences, update_preferences
+from photo_upload import store_photo
 
 ROOT = Path(__file__).parent
 STATIC = ROOT / "static"
 DATA_DIR = Path(os.environ.get("HOMEBOARD_DATA_DIR", str(ROOT))).resolve()
 CONFIG = json.loads((DATA_DIR / "config.json").read_text(encoding="utf-8-sig"))  # -sig: tolerate Notepad's BOM
+AUTH = HouseholdAuth(DATA_DIR)
 TOKENS_FILE = DATA_DIR / "tokens.json"
 PHOTOS_DIR = DATA_DIR / "photos"
 PORT = CONFIG.get("port", 8080)
@@ -44,6 +50,8 @@ SSL = ssl.create_default_context(cafile=certifi.where())  # OS cert stores can c
 
 _lock = threading.Lock()
 _refresh_lock = threading.Lock()
+_settings_lock = threading.Lock()
+_upload_slot = threading.BoundedSemaphore(1)
 _cache = {}
 _oauth_states = {}
 
@@ -140,7 +148,7 @@ def fetch_calendar():
                     "color": feed.get("color", "#d50000"),
                 })
         except Exception as e:  # one bad feed shouldn't blank the board
-            errors.append(f"{feed.get('name', url)}: {e}")
+            errors.append(f"{feed.get('name') or 'Calendar'}: feed could not be loaded ({type(e).__name__})")
     events.sort(key=lambda e: (e["start"], e["title"]))
     return {"first": first.isoformat(), "weeks": cfg.get("weeks", 4), "events": events, "errors": errors}
 
@@ -689,28 +697,96 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         # self.path is unset when a request fails before it's parsed (e.g. a dropped connection).
         if not getattr(self, "path", "").startswith(("/api/spotify", "/api/sleep")):  # polled often; keep the log readable
+            if getattr(self, "path", "").startswith("/auth/"):
+                return  # OAuth callback query contains a temporary authorization code.
             super().log_message(fmt, *args)
 
-    def send(self, status, body, ctype="application/json"):
+    def send(self, status, body, ctype="application/json", headers=None):
         if not isinstance(body, bytes):
             body = json.dumps(body).encode()
         self.send_response(status)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Referrer-Policy", "no-referrer")
+        for key, value in (headers or {}).items():
+            self.send_header(key, value)
         self.end_headers()
         self.wfile.write(body)
 
     def redirect(self, url):
         self.send_response(302)
         self.send_header("Location", url)
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Referrer-Policy", "no-referrer")
         self.end_headers()
+
+    def auth_enabled(self):
+        return bool(CONFIG.get("auth", {}).get("enabled"))
+
+    def session_token(self):
+        try:
+            cookies = SimpleCookie(self.headers.get("Cookie", ""))
+            return cookies[COOKIE].value if COOKIE in cookies else None
+        except CookieError:
+            return None
+
+    def signed_in(self):
+        return self.auth_enabled() and AUTH.valid(self.session_token())
+
+    def session_cookie(self, token="", age=0):
+        cookie = f"{COOKIE}={token}; Path=/; Max-Age={age}; HttpOnly; SameSite=Lax"
+        if CONFIG.get("auth", {}).get("secure_cookie", True):
+            cookie += "; Secure"
+        return cookie
+
+    def csrf_ok(self):
+        supplied = self.headers.get("X-CSRF-Token", "")
+        return self.signed_in() and bool(re.fullmatch(r"[0-9a-f]{64}", supplied)) and hmac.compare_digest(
+            supplied, AUTH.csrf(self.session_token()))
+
+    def read_json(self):
+        if (self.headers.get_content_type() != "application/json"
+                or self.headers.get("X-Homeboard-Request") != "1"):
+            raise ValueError("Expected a first-party JSON request.")
+        length = int(self.headers.get("Content-Length", "0"))
+        if not 0 < length <= 65536:
+            raise ValueError("Request is empty or too large.")
+        self.connection.settimeout(15)
+        try:
+            return json.loads(self.rfile.read(length))
+        except (ValueError, UnicodeError, OSError):
+            raise ValueError("Invalid JSON request.") from None
+
+    def session_view(self):
+        signed_in = self.signed_in()
+        return {"enabled": self.auth_enabled(), "authenticated": signed_in,
+                "csrf": AUTH.csrf(self.session_token()) if signed_in else None}
 
     def do_GET(self):
         global _kiosk_seen
         path, _, query = self.path.partition("?")
         params = dict(urllib.parse.parse_qsl(query))
         try:
+            if path == "/api/session":
+                if self.client_address[0] == "127.0.0.1":
+                    _kiosk_seen = time.time()  # login screen also keeps the local watchdog alive
+                return self.send(200, self.session_view())
+            public = {"/login.html", "/login.js", "/household.css", "/manifest.webmanifest", "/sw.js",
+                      "/icons/homeboard-192.png", "/icons/homeboard-512.png"}
+            local_watchdog = path == "/api/kiosk" and self.client_address[0] in ("127.0.0.1", "::1")
+            if self.auth_enabled() and path not in public and not local_watchdog and not self.signed_in():
+                if path == "/" or path == "/index.html":
+                    kiosk = "?kiosk=1" if params.get("kiosk") == "1" else ("?kiosk=0" if params.get("kiosk") == "0" else "")
+                    return self.redirect("/login.html?" + urllib.parse.urlencode({"next": "/" + kiosk}))
+                return self.send(401, {"error": "Sign in required."})
+            if path == "/api/settings":
+                if not self.auth_enabled():
+                    return self.send(403, {"error": "Enable household sign-in to edit settings."})
+                with _settings_lock:
+                    return self.send(200, preferences(CONFIG))
             if path == "/api/sleep":
                 if self.client_address[0] == "127.0.0.1":  # only the wall display's own page polls this locally
                     _kiosk_seen = time.time()
@@ -721,7 +797,7 @@ class Handler(BaseHTTPRequestHandler):
                 age = None if _kiosk_seen is None else int(time.time() - _kiosk_seen)
                 return self.send(200, {"seconds_since_seen": age, "asleep": is_asleep()})
             if path == "/api/photos" or path.startswith("/api/photos/"):
-                if not CONFIG.get("display", {}).get("screensaver", {}).get("enabled"):
+                if not self.auth_enabled() and not CONFIG.get("display", {}).get("screensaver", {}).get("enabled"):
                     return self.send(404, {"error": "screensaver disabled"})
                 if path == "/api/photos":
                     return self.send(200, {"photos": photo_urls(PHOTOS_DIR)})
@@ -746,9 +822,77 @@ class Handler(BaseHTTPRequestHandler):
                 return self.auth(path.split("/")[2], path.endswith("/callback"), params)
             return self.static(path)
         except Exception as e:
-            return self.send(500, {"error": str(e)})
+            print(f"request failed: {type(e).__name__}", flush=True)
+            return self.send(500, {"error": "Request failed."} if self.auth_enabled() else {"error": str(e)})
 
     def do_POST(self):
+        path = self.path.partition("?")[0]
+        try:
+            if path == "/api/login":
+                if not self.auth_enabled():
+                    return self.send(403, {"error": "Household sign-in is disabled."})
+                data = self.read_json()
+                password = data.get("password") if isinstance(data, dict) else None
+                status, token = AUTH.login(password, self.client_address[0])
+                if status == "setup":
+                    return self.send(503, {"error": "The server owner needs to set a household password."})
+                if status == "limited":
+                    return self.send(429, {"error": "Too many attempts. Try again in a minute."})
+                if status != "ok":
+                    return self.send(401, {"error": "Incorrect password."})
+                AUTH.revoke(self.session_token())
+                return self.send(200, {"ok": True}, headers={"Set-Cookie": self.session_cookie(token, SESSION_SECONDS)})
+            if self.auth_enabled():
+                if not self.signed_in():
+                    return self.send(401, {"error": "Sign in required."})
+                if not self.csrf_ok():
+                    return self.send(403, {"error": "Invalid request token. Reload the page."})
+            if path == "/api/logout":
+                if not self.auth_enabled():
+                    return self.send(403, {"error": "Household sign-in is disabled."})
+                AUTH.revoke(self.session_token())
+                return self.send(200, {"ok": True}, headers={"Set-Cookie": self.session_cookie()})
+            if path == "/api/photos/upload":
+                if not self.auth_enabled():
+                    return self.send(403, {"error": "Enable household sign-in to upload photos."})
+                return self.upload_photo()
+            if path == "/api/settings":
+                if not self.auth_enabled():
+                    return self.send(403, {"error": "Enable household sign-in to edit settings."})
+                data = self.read_json()
+                with _settings_lock:
+                    updated = update_preferences(CONFIG, data)
+                    write_private_json(DATA_DIR / "config.json", updated)
+                    CONFIG.update(updated)
+                    _cache.pop("cal", None)
+                    return self.send(200, preferences(CONFIG))
+            return self.legacy_post()
+        except ValueError as e:
+            return self.send(400, {"error": str(e)})
+        except Exception as e:
+            print(f"request failed: {type(e).__name__}", flush=True)
+            return self.send(500, {"error": "Request failed."})
+
+    def upload_photo(self):
+        if (self.headers.get("X-Homeboard-Request") != "1"
+                or self.headers.get_content_type() not in {"image/jpeg", "image/png", "image/webp", "application/octet-stream"}):
+            raise ValueError("Upload JPEG, PNG or WebP photos only.")
+        length = int(self.headers.get("Content-Length", "0"))
+        if not 0 < length <= MAX_PHOTO_BYTES:
+            return self.send(413, {"error": "Photo must be no larger than 25 MiB."})
+        if not _upload_slot.acquire(blocking=False):
+            return self.send(429, {"error": "Another photo is uploading. Please retry."})
+        try:
+            self.connection.settimeout(30)
+            data = self.rfile.read(length)
+            if len(data) != length:
+                raise ValueError("Incomplete upload.")
+            name, duplicate = store_photo(PHOTOS_DIR, data)
+            return self.send(200 if duplicate else 201, {"photo": "/api/photos/" + name, "duplicate": duplicate})
+        finally:
+            _upload_slot.release()
+
+    def legacy_post(self):
         parts = self.path.strip("/").split("/")
         if len(parts) == 3 and parts[:2] == ["api", "spotify"] and parts[2] in SPOTIFY_ACTIONS:
             method, ep = SPOTIFY_ACTIONS[parts[2]]
@@ -762,14 +906,23 @@ class Handler(BaseHTTPRequestHandler):
         redirect_uri = REDIRECT.format(port=PORT, svc=svc)
         if not callback:
             state = secrets.token_urlsafe(16)
-            _oauth_states[state] = svc
+            with _lock:
+                expired = [key for key, (_, _, expiry) in _oauth_states.items() if expiry < time.time()]
+                for key in expired:
+                    _oauth_states.pop(key, None)
+                if len(_oauth_states) >= 100:
+                    return self.send(429, {"error": "Too many pending authorization attempts."})
+                _oauth_states[state] = (svc, self.session_token() if self.auth_enabled() else None, time.time() + 600)
             return self.redirect(OAUTH[svc]["authorize"] + "?" + urllib.parse.urlencode({
                 "response_type": "code", "client_id": CONFIG[svc]["client_id"],
                 "redirect_uri": redirect_uri, "scope": OAUTH[svc]["scope"], "state": state,
                 **OAUTH[svc].get("extra", {}),
             }))
-        if _oauth_states.pop(params.get("state"), None) != svc or "code" not in params:
-            return self.send(400, {"error": "bad state or missing code", "params": params})
+        with _lock:
+            state = _oauth_states.pop(params.get("state"), None)
+        expected = self.session_token() if self.auth_enabled() else None
+        if not state or state[:2] != (svc, expected) or state[2] < time.time() or "code" not in params:
+            return self.send(400, {"error": "bad state or missing code"})
         token_request(svc, {"grant_type": "authorization_code", "code": params["code"], "redirect_uri": redirect_uri})
         _cache.pop(svc, None)
         self.send(200, f"<h2>{svc} connected.</h2><a href='/'>Back to the board</a>".encode(), "text/html")
@@ -779,7 +932,8 @@ class Handler(BaseHTTPRequestHandler):
         file = (STATIC / rel).resolve()
         if STATIC.resolve() not in file.parents or not file.is_file():
             return self.send(404, {"error": "not found"})
-        self.send(200, file.read_bytes(), mimetypes.guess_type(file.name)[0] or "application/octet-stream")
+        content_type = "application/manifest+json" if file.name == "manifest.webmanifest" else mimetypes.guess_type(file.name)[0] or "application/octet-stream"
+        self.send(200, file.read_bytes(), content_type)
 
 
 class Server(ThreadingHTTPServer):

@@ -1,0 +1,48 @@
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict');
+(async()=>{
+ const base=process.env.HOMEBOARD_TEST_URL || 'http://127.0.0.1:18765';
+ const executablePath=process.env.HOMEBOARD_BROWSER_EXECUTABLE || undefined;
+ const browser=await chromium.launch({executablePath,headless:true});
+ for(const [width,height] of [[1366,768],[390,844]]){
+  const context=await browser.newContext({viewport:{width,height},hasTouch:true});
+  const page=await context.newPage();
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.route('**/*',r=>r.request().url().startsWith(base+'/')?r.continue():r.abort());
+  await page.goto(base+'/?kiosk=0');
+  await page.locator('#password').fill('browser-test-password');
+  await page.getByRole('button',{name:'Sign in',exact:true}).tap();
+  await page.waitForURL('**/?kiosk=0');
+  await page.getByRole('button',{name:'📚 Book Club',exact:true}).waitFor();
+  await page.getByRole('button',{name:'📚 Book Club',exact:true}).tap();
+  await page.locator('#event-dialog').waitFor({state:'visible'});
+  await page.getByRole('button',{name:'Close',exact:true}).tap();
+  await page.getByRole('button',{name:'Agenda',exact:true}).tap();
+  await page.locator('#agenda-list .agenda-event').waitFor();
+  await page.getByRole('button',{name:'Settings',exact:true}).tap();
+  await page.locator('#settings-form').waitFor({state:'visible'});
+  await page.locator('#setting-frame').check();
+  await page.locator('#setting-weeks').fill('2');
+  await page.getByRole('button',{name:'Save settings',exact:true}).tap();
+  await page.getByText('Settings saved.',{exact:true}).waitFor();
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  assert.ok(await page.locator('#save-status').isVisible());
+  await page.getByRole('button',{name:'Photos',exact:true}).tap();
+  await page.locator('#photo-select').setInputFiles(require('node:path').resolve(__dirname,'../static/icons/homeboard-192.png'));
+  await page.getByRole('button',{name:'Upload selected photos'}).tap();
+  await page.waitForFunction(()=>document.querySelector('#upload-status').textContent.includes('added,'));
+  await page.locator('#photo-gallery img').first().waitFor();
+  await page.getByRole('button',{name:'Play slideshow'}).tap();
+  await page.waitForFunction(()=>!document.querySelector('#photo-frame').hidden&&document.querySelector('#frame-photo').naturalWidth>0&&document.querySelector('#frame-clock').textContent.length>0);
+  await page.getByRole('button',{name:'Exit photo frame'}).tap();
+  assert.equal(await page.locator('#photo-frame').isVisible(),false);
+  await page.getByRole('button',{name:'Sign out',exact:true}).tap();
+  await page.waitForURL('**/login.html?**');
+  assert.deepEqual(await page.evaluate(()=>caches.keys()),[]);
+  assert.deepEqual(errors,[]);
+  console.log('PASS',width+'x'+height,'login, event details, agenda, settings, upload, slideshow, logout');
+  await context.close();
+ }
+ await browser.close();
+})().catch(e=>{console.error(e);process.exit(1)});
