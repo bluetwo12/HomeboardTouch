@@ -21,6 +21,7 @@
   <div class="nav-links">
     <button type="button" data-view="calendar" aria-current="page">Calendar</button>
     <button type="button" data-view="agenda">Agenda</button>
+    <button type="button" data-view="recipes">Recipes</button>
     <button type="button" data-view="photos">Photos</button>
     <button type="button" data-view="settings">Settings</button>
   </div>
@@ -94,6 +95,15 @@
     <p id="photo-status" role="status"></p>
     <div id="photo-gallery" class="photo-gallery"></div>
   </section>
+  <section id="recipes-view" class="household-view" hidden>
+    <header class="view-header"><h1>Recipes</h1><button id="recipe-new" class="primary">+ Recipe</button></header>
+    <p id="recipe-status" role="status"></p>
+    <div id="recipe-tools" hidden>
+      <div class="recipe-actions"><button id="recipe-web" class="secondary">Import website</button><button id="recipe-video" class="secondary">Import video or captions</button></div>
+      <div class="recipe-filters"><input id="recipe-search" type="search" placeholder="Search recipes or ingredients" aria-label="Search recipes"><select id="recipe-category" aria-label="Filter category"><option value="">All categories</option></select><label class="check-line"><input id="recipe-favorites" type="checkbox"> Favorites</label></div>
+      <div id="recipe-list" class="recipe-grid"></div>
+    </div>
+  </section>
   <section id="settings-view" class="household-view" hidden>
     <header class="view-header"><h1>Settings</h1></header>
     <section id="google-panel" class="google-panel" hidden>
@@ -132,6 +142,36 @@
     </form>
   </section>
 </main>
+<dialog id="recipe-editor" class="recipe-dialog">
+  <h2 id="recipe-editor-heading">New recipe</h2>
+  <form id="recipe-form">
+    <label>Title<input id="recipe-title" required maxlength="180"></label>
+    <div class="form-cols"><label>Category<input id="recipe-edit-category" maxlength="100"></label><label>Servings<input id="recipe-servings" type="number" min="1" max="1000"></label></div>
+    <label>Total time<input id="recipe-duration" maxlength="100" placeholder="e.g. 45 minutes"></label>
+    <label>Ingredients (one per line)<textarea id="recipe-ingredients" rows="5"></textarea></label>
+    <label>Directions (one step per line)<textarea id="recipe-steps" rows="6"></textarea></label>
+    <label>Notes<textarea id="recipe-notes" rows="3" maxlength="4000"></textarea></label>
+    <label>Source website<input id="recipe-source" type="url"></label>
+    <label>Recipe photo<input type="file" id="recipe-photo" accept="image/jpeg,image/png,image/webp"></label>
+    <img id="recipe-photo-preview" alt="Current recipe photo" hidden><button id="recipe-remove-photo" type="button" class="secondary" hidden>Remove photo</button>
+    <label class="check-line"><input id="recipe-edit-favorite" type="checkbox"> Favorite</label>
+    <p id="recipe-editor-status" role="status"></p>
+    <div class="recipe-actions"><button type="button" id="recipe-cancel" class="secondary">Cancel</button><button type="submit" id="recipe-save" class="primary">Save recipe</button></div>
+  </form>
+</dialog>
+<dialog id="recipe-import" class="recipe-dialog">
+  <h2 id="recipe-import-heading"></h2>
+  <form id="recipe-import-form">
+    <div id="recipe-url-fields"><label>Recipe webpage URL<input id="recipe-url" type="url" placeholder="https://…"></label></div>
+    <div id="recipe-ai-fields"><p>Upload a short cooking video or paste its transcript/captions. Processing uses your configured local AI. Review the result before saving.</p><label>Video (MP4, MOV or WebM; up to 100 MiB / 5 minutes)<input id="recipe-video-file" type="file" accept="video/mp4,video/quicktime,video/webm"></label><label>Or paste transcript/captions<textarea id="recipe-transcript" rows="6" maxlength="20000"></textarea></label></div>
+    <p id="recipe-import-status" role="status"></p>
+    <div class="recipe-actions"><button type="button" id="recipe-import-cancel" class="secondary">Cancel</button><button type="submit" id="recipe-import-submit" class="primary">Extract recipe</button></div>
+  </form>
+</dialog>
+<dialog id="recipe-detail" class="recipe-dialog">
+  <div class="recipe-actions"><button id="recipe-detail-close" class="secondary">Close</button><button id="recipe-edit" class="secondary">Edit</button><button id="recipe-delete" class="secondary">Delete</button></div>
+  <div id="recipe-detail-body"></div>
+</dialog>
 <dialog id="event-dialog" aria-labelledby="event-title">
   <h2 id="event-title"></h2>
   <p id="event-calendar"></p>
@@ -166,6 +206,7 @@
 <div id="sleep" hidden></div>
 <script src="household.js"></script>
 <script src="google.js"></script>
+<script src="recipes.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

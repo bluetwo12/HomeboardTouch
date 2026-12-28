@@ -38,6 +38,8 @@
     ]
   },
 
+  "recipe_ai": { "ollama_url": "", "model": "", "asr_url": "" },
+
   "weather": {
     "lat": 40.7128,
     "lon": -74.0060,

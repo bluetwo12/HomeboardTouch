@@ -22,3 +22,6 @@ household-sessions.sqlite3*
 node_modules/
 
 google-calendar.json
+
+recipes.sqlite3*
+recipe-photos/

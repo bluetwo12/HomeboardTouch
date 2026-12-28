@@ -49,13 +49,14 @@ async function initHousehold() {
   $("setting-dim").addEventListener("input", showDim);
   $("settings-form").addEventListener("submit", saveSettings);
   initGoogleEvents();
+  initRecipes();
   refreshGoogleStatus().catch(console.warn);
   selectView(new URLSearchParams(location.search).get("view") === "settings" ? "settings" : "calendar");
   return true;
 }
 
 function selectView(name) {
-  if (!["calendar","agenda","photos","settings"].includes(name)) return;
+  if (!["calendar","agenda","recipes","photos","settings"].includes(name)) return;
   activeView = name;
   const version = ++viewVersion;
   $("board").hidden = name !== "calendar";
@@ -69,6 +70,7 @@ function selectView(name) {
   $("household-panel").scrollTop = 0;
   resetIdle();
   if (name === "agenda") renderAgenda();
+  if (name === "recipes") loadRecipes(version);
   if (name === "photos") loadPhotoGallery(version);
   if (name === "settings") { loadSettings(version); loadGoogleSettings(version); }
 }

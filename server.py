@@ -19,6 +19,7 @@ import subprocess
 import sys
 import threading
 import time
+import tempfile
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -37,6 +38,8 @@ from household_auth import COOKIE, SESSION_SECONDS, HouseholdAuth, write_private
 from household_settings import preferences, update_preferences
 from photo_upload import store_photo
 from google_calendar import GoogleCalendar, GoogleError
+from recipes import RecipeStore, import_url
+from recipe_video import VideoJobs, MAX_VIDEO
 
 ROOT = Path(__file__).parent
 STATIC = ROOT / "static"
@@ -45,6 +48,8 @@ CONFIG = json.loads((DATA_DIR / "config.json").read_text(encoding="utf-8-sig")) 
 AUTH = HouseholdAuth(DATA_DIR)
 TOKENS_FILE = DATA_DIR / "tokens.json"
 PHOTOS_DIR = DATA_DIR / "photos"
+RECIPES = RecipeStore(DATA_DIR)
+VIDEO = VideoJobs(CONFIG.get("recipe_ai", {}))
 PORT = CONFIG.get("port", 8080)
 REDIRECT = "http://127.0.0.1:{port}/auth/{svc}/callback"
 SSL = ssl.create_default_context(cafile=certifi.where())  # OS cert stores can carry stale roots
@@ -810,6 +815,18 @@ class Handler(BaseHTTPRequestHandler):
                     except GoogleError:
                         return self.redirect("/?view=settings&kiosk=0&google=failed")
                 return self.send(404, {"error":"Not found."})
+            if path.startswith("/api/recipes"):
+                if not self.signed_in():
+                    return self.send(403, {"error": "Enable household sign-in to use recipes."})
+                if path == "/api/recipes":
+                    return self.send(200, {"recipes": RECIPES.all(), "aiEnabled": VIDEO.enabled()})
+                if path == "/api/recipes/job":
+                    return self.send(200, VIDEO.get(params.get("id")))
+                if path.startswith("/api/recipes/photo/"):
+                    photo = RECIPES.photo_path(path.rsplit("/", 1)[-1])
+                    if photo:
+                        return self.send(200, photo.read_bytes(), "image/jpeg")
+                return self.send(404, {"error": "Not found."})
             if path == "/api/settings":
                 if not self.auth_enabled():
                     return self.send(403, {"error": "Enable household sign-in to edit settings."})
@@ -851,6 +868,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.static(path)
         except GoogleError as e:
             return self.send(e.status, {"error":str(e)})
+        except ValueError as e:
+            return self.send(400, {"error":str(e)})
         except Exception as e:
             print(f"request failed: {type(e).__name__}", flush=True)
             return self.send(500, {"error": "Request failed."} if self.auth_enabled() else {"error": str(e)})
@@ -908,6 +927,31 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send(404, {"error":"Not found."})
                 _cache.pop("cal", None)
                 return self.send(200, {"ok":True})
+            if path.startswith("/api/recipes/"):
+                if not self.signed_in():
+                    return self.send(403, {"error": "Enable household sign-in to use recipes."})
+                if path == "/api/recipes/photo":
+                    return self.upload_photo(RECIPES.photos, recipe=True)
+                if path == "/api/recipes/video":
+                    return self.upload_recipe_video()
+                data = self.read_json()
+                if not isinstance(data, dict):
+                    raise ValueError("Invalid recipe request.")
+                if path == "/api/recipes/save":
+                    return self.send(200, RECIPES.save(data.get("recipe"), data.get("id")))
+                if path == "/api/recipes/delete":
+                    RECIPES.delete(data.get("id"))
+                    return self.send(200, {"ok": True})
+                if path == "/api/recipes/import":
+                    return self.send(200, import_url(data.get("url")))
+                if path == "/api/recipes/transcript":
+                    transcript = data.get("transcript")
+                    if not isinstance(transcript,str) or not 1 <= len(transcript.strip()) <= 20000:
+                        raise ValueError("Enter a transcript of up to 20,000 characters.")
+                    key = VIDEO.reserve()
+                    VIDEO.start(key, transcript=transcript)
+                    return self.send(202, {"id":key})
+                return self.send(404, {"error": "Not found."})
             if path == "/api/photos/upload":
                 if not self.auth_enabled():
                     return self.send(403, {"error": "Enable household sign-in to upload photos."})
@@ -931,7 +975,38 @@ class Handler(BaseHTTPRequestHandler):
             print(f"request failed: {type(e).__name__}", flush=True)
             return self.send(500, {"error": "Request failed."})
 
-    def upload_photo(self):
+    def upload_recipe_video(self):
+        if self.headers.get("X-Homeboard-Request") != "1" or self.headers.get_content_type() not in {
+                "video/mp4", "video/quicktime", "video/webm", "application/octet-stream"}:
+            raise ValueError("Use MP4, MOV or WebM video.")
+        length = int(self.headers.get("Content-Length", "0"))
+        if not 0 < length <= MAX_VIDEO:
+            return self.send(413, {"error":"Video must be no larger than 100 MiB."})
+        key = VIDEO.reserve()
+        path = None
+        try:
+            self.connection.settimeout(30)
+            with tempfile.NamedTemporaryFile(prefix="homeboard-video-", delete=False) as file:
+                path = file.name
+                remaining = length
+                deadline = time.monotonic() + 180
+                while remaining:
+                    if time.monotonic() > deadline:
+                        raise ValueError("Video upload timed out.")
+                    chunk = self.rfile.read(min(remaining, 65536))
+                    if not chunk:
+                        raise ValueError("Incomplete video upload.")
+                    file.write(chunk)
+                    remaining -= len(chunk)
+            VIDEO.start(key, path=path)
+        except Exception:
+            if path:
+                Path(path).unlink(missing_ok=True)
+            VIDEO.fail(key, "Video upload failed.")
+            raise
+        return self.send(202, {"id":key})
+
+    def upload_photo(self, directory=PHOTOS_DIR, recipe=False):
         if (self.headers.get("X-Homeboard-Request") != "1"
                 or self.headers.get_content_type() not in {"image/jpeg", "image/png", "image/webp", "application/octet-stream"}):
             raise ValueError("Upload JPEG, PNG or WebP photos only.")
@@ -945,8 +1020,8 @@ class Handler(BaseHTTPRequestHandler):
             data = self.rfile.read(length)
             if len(data) != length:
                 raise ValueError("Incomplete upload.")
-            name, duplicate = store_photo(PHOTOS_DIR, data)
-            return self.send(200 if duplicate else 201, {"photo": "/api/photos/" + name, "duplicate": duplicate})
+            name, duplicate = store_photo(directory, data)
+            return self.send(200 if duplicate else 201, {"photo": name if recipe else "/api/photos/" + name, "duplicate": duplicate})
         finally:
             _upload_slot.release()
 

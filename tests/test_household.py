@@ -83,6 +83,17 @@ class HouseholdHTTP(unittest.TestCase):
         self.assertEqual(self.request("POST", "/api/settings", {}, JSON_HEADERS)[0], 401)
         self.assertEqual(self.request("POST", "/api/google/event", {}, JSON_HEADERS)[0], 401)
 
+    def test_recipes_private_crud(self):
+        self.assertEqual(self.request("GET","/api/recipes")[0],401)
+        headers=self.login()
+        recipe={"title":"Pasta","servings":2,"ingredients":["2 cups pasta"],"steps":["Cook."]}
+        self.assertEqual(self.request("POST","/api/recipes/save",{"recipe":recipe},{"Cookie":headers["Cookie"],**JSON_HEADERS})[0],403)
+        status, _, body=self.request("POST","/api/recipes/save",{"recipe":recipe},headers)
+        self.assertEqual(status,200)
+        item=json.loads(body)
+        self.assertEqual(json.loads(self.request("GET","/api/recipes",headers=headers)[2])["recipes"],[item])
+        self.assertEqual(self.request("POST","/api/recipes/delete",{"id":item["id"]},headers)[0],200)
+        self.assertEqual(self.request("POST","/api/recipes/transcript",{"transcript":"test"},headers)[0],400)
     def test_login_csrf_logout_and_expiry(self):
         self.assertEqual(self.request("POST", "/api/login", {"password":PASSWORD}, {"Content-Type":"application/json"})[0], 400)
         self.assertEqual(self.request("POST", "/api/login", {"password":"wrong-password-here"}, JSON_HEADERS)[0], 401)

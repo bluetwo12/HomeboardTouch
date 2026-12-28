@@ -29,6 +29,7 @@ household roles and physical phone installation/TLS deployment remain unverified
 Phase 4 has an initial authenticated multi-select JPEG/PNG/WebP upload with
 normalization and deduplication; albums, deletion and HEIC remain open.
 Phase 3 now implements Google OAuth for two account slots, calendar selection/colors, bounded-window polling, and basic direct Google event create/edit/delete. Live authorization, recurring-series creation, participant management, persistent incremental sync and wider navigation remain open.
+Phase 5 now includes private SQLite recipes, manual editing, recipe photos, search, favorites, categories, serving scaling for recognized units, checkable cooking steps, and structured webpage import. Phase 7 has optional local AI video/caption extraction via Ollama, FFmpeg and optional local speech-to-text; live model testing and direct social-video URL support remain open.
 The stable branch is unchanged.
 
 | Phase | Scope | Acceptance |
