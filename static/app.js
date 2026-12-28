@@ -117,6 +117,11 @@ function renderCalendar() {
   const [y, m, d] = cal.first.split("-").map(Number);
   const first = new Date(y, m - 1, d);
   const todayKey = dateKey(new Date());
+  const month = cal.month ? localDate(cal.month) : null;
+  $("calendar").classList.toggle("fixed-month", !!month);
+  $("calendar").style.setProperty("--calendar-rows",cal.weeks);
+  $("calendar-month").hidden = !month;
+  $("calendar-month").textContent = month ? month.toLocaleDateString(undefined,{month:"long",year:"numeric"}) : "";
   const events = cal.events.map((e) => ({ ...e, s: e.startDate ? localDate(e.startDate) : new Date(e.start), e: e.endDate ? localDate(e.endDate) : new Date(e.end) }));
   const forecast = {};
   if (wx) wx.daily.time.forEach((t, i) => forecast[t] = i);
@@ -128,9 +133,11 @@ function renderCalendar() {
     const day = new Date(first.getFullYear(), first.getMonth(), first.getDate() + i);
     const next = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1);
     const key = dateKey(day);
-    const cell = el("div", "day" + (key < todayKey ? " past" : key === todayKey ? " today" : ""));
+    const outside = month && (day.getMonth() !== month.getMonth() || day.getFullYear() !== month.getFullYear());
+    const cell = el("div", "day" + (key < todayKey ? " past" : key === todayKey ? " today" : "") + (outside ? " outside-month" : ""));
+    cell.dataset.date = key;
 
-    const labelMonth = (i === 0 || day.getDate() === 1) && key !== todayKey;
+    const labelMonth = !month && (i === 0 || day.getDate() === 1) && key !== todayKey;
     const num = el("div", "num" + (labelMonth ? " month" : ""));
     num.append(el("span", null, labelMonth ? MONTHS[day.getMonth()] : day.getDate()));
     num.append(el("span", "mobile-day", day.toLocaleDateString(undefined, {weekday:"short", month:"short", day:"numeric"})));
@@ -203,7 +210,7 @@ function frameClock() {
 }
 function nextPhoto() {
   if (frame.hidden) return;
-  const url = photos.length ? photos[photoIndex++ % photos.length] : cfg.background;
+  const url = photos.length ? photos[photoIndex++ % photos.length] : (cfg.background_mode === "plain" ? "" : cfg.background);
   if (url) $("frame-photo").src = url;
   else $("frame-photo").removeAttribute("src");
 }
@@ -368,7 +375,11 @@ async function refreshDisplay() {
     const {data,changed} = await getJSON("display","/api/config");
     if (!changed) return;
     cfg = { clock_24h:true, ...data };
-    $("bg").style.backgroundImage = cfg.background ? `url("${cfg.background}")` : "";
+    const image = cfg.background_mode !== "plain" && !!cfg.background;
+    document.documentElement.dataset.theme = cfg.theme || "legacy";
+    document.documentElement.dataset.accent = cfg.accent || "default";
+    document.documentElement.dataset.image = String(image);
+    $("bg").style.backgroundImage = image ? `url("${cfg.background}")` : "";
     $("bg").style.setProperty("--dim", cfg.background_dim ?? 0.15);
     $("frame-open").hidden = !cfg.screensaver?.enabled;
     $("photo-preview").hidden = !cfg.screensaver?.enabled;

@@ -47,6 +47,9 @@ async function initHousehold() {
   $("photo-upload-form").addEventListener("submit", uploadPhotos);
   $("add-rule").addEventListener("click", () => addRule({emoji:"",keywords:[]}));
   $("setting-dim").addEventListener("input", showDim);
+  ["setting-theme","setting-accent","setting-background-mode","setting-background"].forEach(id =>
+    $(id).addEventListener("change", previewAppearance));
+  $("upload-background").addEventListener("click", uploadBackground);
   $("settings-form").addEventListener("submit", saveSettings);
   initGoogleEvents();
   initRecipes();
@@ -136,6 +139,49 @@ async function loadPhotoGallery(version=viewVersion) {
 
 function showDim() {
   $("setting-dim-label").textContent = Math.round(Number($("setting-dim").value)*100) + "%";
+  previewAppearance();
+}
+
+function previewAppearance() {
+  const imageMode = $("setting-background-mode").value === "image";
+  const preview = $("appearance-preview");
+  preview.dataset.theme = $("setting-theme").value;
+  preview.dataset.accent = $("setting-accent").value;
+  preview.dataset.image = String(imageMode && !!$("setting-background").value);
+  preview.style.backgroundImage = preview.dataset.image === "true"
+    ? `linear-gradient(rgba(0,0,0,${$("setting-dim").value}),rgba(0,0,0,${$("setting-dim").value})),url("${$("setting-background").value}")` : "";
+  $("setting-background-label").hidden = !imageMode;
+  $("background-upload-row").hidden = !imageMode;
+  $("setting-dim").disabled = !imageMode;
+}
+
+function backgroundOptions(existing, photos) {
+  const select = $("setting-background");
+  const options = [new Option("Choose an image", "")];
+  if (existing && !photos.includes(existing)) options.push(new Option("Current background", existing));
+  photos.forEach((url, index) => options.push(new Option("Household photo " + (index+1), url)));
+  select.replaceChildren(...options);
+  select.value = existing || "";
+}
+
+async function uploadBackground() {
+  const file = $("setting-background-file").files[0];
+  if (!file) { $("background-upload-status").textContent = "Choose an image first."; return; }
+  const button = $("upload-background");
+  button.disabled = true;
+  $("save-settings").disabled = true;
+  $("background-upload-status").textContent = "Uploading…";
+  try {
+    const result = await requestJSON("/api/photos/upload", {method:"POST",
+      headers:{...writeHeaders(false),"Content-Type":file.type || "application/octet-stream"},body:file});
+    const select = $("setting-background");
+    if (![...select.options].some(option => option.value === result.photo)) select.add(new Option("Uploaded image",result.photo));
+    select.value = result.photo;
+    $("setting-background-file").value = "";
+    previewAppearance();
+    $("background-upload-status").textContent = "Image selected. Save settings to apply.";
+  } catch (e) { $("background-upload-status").textContent = e.message; }
+  finally { button.disabled = false; $("save-settings").disabled = false; }
 }
 
 function addRule(rule) {
@@ -166,13 +212,21 @@ async function loadSettings(version) {
   }
   try {
     const data = await requestJSON("/api/settings");
+    let photos = [];
+    try { photos = (await requestJSON("/api/photos")).photos || []; } catch(e) { console.warn(e); }
     if (version !== viewVersion) return;
+    $("setting-theme").value = data.appearance.theme;
+    $("setting-accent").value = data.appearance.accent;
+    $("setting-background-mode").value = data.appearance.background_mode;
+    backgroundOptions(data.appearance.background,photos);
+    $("background-upload-status").textContent = "";
     $("setting-clock").checked = data.clock_24h;
     $("setting-dim").value = data.background_dim;
     showDim();
     $("setting-frame").checked = data.screensaver.enabled;
     $("setting-idle").value = data.screensaver.idle_seconds;
     $("setting-photo").value = data.screensaver.photo_seconds;
+    $("setting-calendar-view").value = data.calendar_view;
     $("setting-week-start").value = data.week_start;
     $("setting-weeks").value = data.weeks;
     $("emoji-rules").replaceChildren();
@@ -185,6 +239,8 @@ async function loadSettings(version) {
 async function saveSettings(event) {
   event.preventDefault();
   const data = {
+    appearance:{theme:$("setting-theme").value,accent:$("setting-accent").value,
+      background_mode:$("setting-background-mode").value,background:$("setting-background").value},
     clock_24h:$("setting-clock").checked,
     background_dim:Number($("setting-dim").value),
     screensaver:{
@@ -192,6 +248,7 @@ async function saveSettings(event) {
       idle_seconds:Number($("setting-idle").value),
       photo_seconds:Number($("setting-photo").value)
     },
+    calendar_view:$("setting-calendar-view").value,
     week_start:$("setting-week-start").value,
     weeks:Number($("setting-weeks").value),
     emoji_rules:[...document.querySelectorAll(".rule-row")].map(row=>({

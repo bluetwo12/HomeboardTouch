@@ -25,6 +25,17 @@ class LinkTests(unittest.TestCase):
         self.assertEqual(platform("https://www.tiktok.com/@cook/video/12345?x=y")[:2],
                          ("TikTok","https://www.tiktok.com/@cook/video/12345"))
 
+    def test_facebook_share_links_and_blocked_preview(self):
+        for url in ["https://www.facebook.com/share/r/abc123/?mibextid=x","https://fb.watch/abc123/","https://www.facebook.com/watch/?v=1234","https://www.facebook.com/reel/1234"]:
+            self.assertEqual(platform(url)[0],"Facebook")
+            with patch("recipe_links.fetch_html",side_effect=ValueError("blocked")):
+                result=import_link(url)
+                self.assertEqual(result["kind"],"social")
+                self.assertEqual(result["platform"],"Facebook")
+                self.assertIn("Paste",result["warning"])
+        with self.assertRaises(ValueError): platform("https://facebook.com/some-profile")
+        self.assertEqual(linked_urls("Affiliate tools: https://amzlink.to/123\nPRINT RECIPE: https://food.example/pasta\nhttps://fb.watch/abc/"),["https://food.example/pasta","https://amzlink.to/123"])
+
     def test_share_text(self):
         self.assertEqual(first_url("", "See this recipe! https://youtu.be/"+ID+" (thanks)"),"https://youtu.be/"+ID)
         self.assertEqual(first_url("javascript:alert(1)"),"")

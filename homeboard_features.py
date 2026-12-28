@@ -1,5 +1,6 @@
 """Small, dependency-free helpers for the touch display."""
 import re
+from datetime import timedelta
 from pathlib import Path
 from urllib.parse import quote
 
@@ -42,3 +43,20 @@ def photo_urls(root):
     return ["/api/photos/" + quote(path.name, safe="")
             for path in sorted(root.iterdir(), key=lambda p: p.name.casefold())
             if photo_file(root, path.name)]
+
+
+def calendar_window(today, config):
+    """Return grid start, number of rows, current month, and exclusive agenda end."""
+    start_weekday = 6 if config.get("week_start", "sunday") == "sunday" else 0
+    def week_floor(day):
+        return day - timedelta(days=(day.weekday() - start_weekday) % 7)
+    rolling_first = week_floor(today)
+    rolling_weeks = config.get("weeks", 4)
+    rolling_end = rolling_first + timedelta(weeks=rolling_weeks)
+    if config.get("view_mode", "month") == "rolling":
+        return rolling_first, rolling_weeks, None, rolling_end
+    month_first = today.replace(day=1)
+    next_month = (month_first + timedelta(days=32)).replace(day=1)
+    first = week_floor(month_first)
+    last = next_month + timedelta(days=(start_weekday - next_month.weekday()) % 7)
+    return first, (last - first).days // 7, month_first, max(last, rolling_end)

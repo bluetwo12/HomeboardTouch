@@ -1,5 +1,5 @@
 let recipes = [], editingRecipe = null, currentRecipe = null, recipePhoto = "", recipeImportMode = "web";
-let aiEnabled = false, socialPreview = null;
+let aiEnabled = false, socialPreview = null, recipeScanUrl = "";
 const recipePost = (path, body) => requestJSON("/api/recipes/" + path, {method:"POST",headers:writeHeaders(),body:JSON.stringify(body)});
 const recipeImage = name => "/api/recipes/photo/" + name;
 const splitLines = value => value.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
@@ -8,6 +8,16 @@ function initRecipes() {
   $("recipe-new").onclick = () => openRecipeEditor({});
   $("recipe-web").onclick = () => openRecipeImport("web");
   $("recipe-video").onclick = () => openRecipeImport("ai");
+  $("recipe-scan").onclick = () => openRecipeImport("scan");
+  for(const id of ["recipe-scan-camera","recipe-scan-file"]) $(id).onchange=()=>chooseRecipeScan(id);
+  $("recipe-import").addEventListener("close",clearRecipeScan);
+  $("recipe-transcript-retry").onclick=()=>{
+    const text=$("recipe-import-extracted").value.trim();
+    if(!text)return;
+    $("recipe-video-file").value="";
+    $("recipe-transcript").value=text;
+    $("recipe-import-form").requestSubmit();
+  };
   ["recipe-search","recipe-category","recipe-favorites"].forEach(id => $(id).addEventListener("input", renderRecipes));
   $("recipe-cancel").onclick = () => $("recipe-editor").close();
   $("recipe-remove-photo").onclick = () => { recipePhoto=""; $("recipe-photo").value=""; showRecipePhoto(); };
@@ -28,6 +38,12 @@ function initRecipes() {
   $("recipe-import").addEventListener("cancel",e=>{if($("recipe-import-cancel").disabled)e.preventDefault();});
   $("recipe-import-cancel").onclick = () => $("recipe-import").close();
   $("recipe-detail-close").onclick = () => $("recipe-detail").close();
+  $("recipe-grocery").onclick = () => openRecipeGrocery(currentRecipe);
+  $("recipe-grocery-cancel").onclick = () => $("recipe-grocery-dialog").close();
+  $("recipe-grocery-dialog").addEventListener("cancel",e=>{if($("recipe-grocery-cancel").disabled) e.preventDefault();});
+  $("recipe-grocery-all").onclick=()=>setRecipeIngredientSelection(true);
+  $("recipe-grocery-none").onclick=()=>setRecipeIngredientSelection(false);
+  $("recipe-grocery-form").onsubmit=addRecipeGroceries;
   $("recipe-plan").onclick = () => {
     const recipe=currentRecipe, count=$("recipe-detail-body").querySelector("input[type=number]");
     const servings=count&&Number.isInteger(count.valueAsNumber)&&count.valueAsNumber>=1&&count.valueAsNumber<=1000?count.valueAsNumber:recipe.servings;
@@ -84,7 +100,10 @@ function showRecipePhoto() {
   if(recipePhoto) $("recipe-photo-preview").src=recipeImage(recipePhoto);
   else $("recipe-photo-preview").removeAttribute("src");
 }
-function openRecipeEditor(r) {
+function openRecipeEditor(r, transcript="") {
+  $("recipe-editor-evidence").hidden=!transcript;
+  $("recipe-editor-evidence").open=false;
+  $("recipe-editor-transcript").value=transcript;
   editingRecipe=r.id||null; recipePhoto=r.photo||"";
   $("recipe-editor-heading").textContent=editingRecipe?"Edit recipe":"New recipe";
   const fields={title:r.title, "edit-category":r.category, servings:r.servings, duration:r.duration,
@@ -110,20 +129,50 @@ async function saveRecipe(e) {
   } catch(e) { $("recipe-editor-status").textContent=e.message; }
   finally {save.disabled=false;}
 }
+function clearRecipeScan() {
+  if(recipeScanUrl) URL.revokeObjectURL(recipeScanUrl);
+  recipeScanUrl="";
+  $("recipe-scan-preview").hidden=true;
+  $("recipe-scan-preview").removeAttribute("src");
+  $("recipe-scan-camera").value="";
+  $("recipe-scan-file").value="";
+}
+function chooseRecipeScan(id) {
+  const file=$(id).files[0];
+  if(!file)return;
+  $(id==="recipe-scan-camera"?"recipe-scan-file":"recipe-scan-camera").value="";
+  if(recipeScanUrl) URL.revokeObjectURL(recipeScanUrl);
+  recipeScanUrl="";
+  $("recipe-scan-preview").hidden=true;
+  $("recipe-scan-preview").removeAttribute("src");
+  if(file.size>25*1024*1024 || (file.type&&!["image/jpeg","image/png","image/webp"].includes(file.type))) {
+    $(id).value="";
+    $("recipe-import-status").textContent="Choose a JPEG, PNG or WebP image under 25 MiB.";
+    return;
+  }
+  recipeScanUrl=URL.createObjectURL(file);
+  $("recipe-scan-preview").src=recipeScanUrl;
+  $("recipe-scan-preview").hidden=false;
+  $("recipe-import-status").textContent="Photo ready to scan.";
+}
 function openRecipeImport(mode, url="") {
   socialPreview=null;
+  clearRecipeScan();
+  $("recipe-import-evidence").hidden=true;
+  $("recipe-import-evidence").open=false;
+  $("recipe-import-progress").hidden=true;
   recipeImportMode=mode; $("recipe-import-form").reset();
-  $("recipe-url-fields").hidden=mode!=="web"; $("recipe-ai-fields").hidden=mode!=="ai"; $("recipe-social-fields").hidden=true;
+  $("recipe-url-fields").hidden=mode!=="web"; $("recipe-ai-fields").hidden=mode!=="ai"; $("recipe-social-fields").hidden=true; $("recipe-scan-fields").hidden=mode!=="scan";
   $("recipe-url").value=url;
-  $("recipe-import-heading").textContent=mode==="web"?"Import from a link":"Import from video or captions";
-  $("recipe-import-status").textContent=mode==="ai"&&!aiEnabled?"Local AI is not configured. See server setup instructions.":"";
+  $("recipe-import-heading").textContent=mode==="web"?"Import from a link":mode==="scan"?"Scan recipe photo":"Import from video or captions";
+  $("recipe-import-status").textContent=mode!=="web"&&!aiEnabled?"Local AI is not configured. See server setup instructions.":"";
   $("recipe-import-submit").textContent=mode==="web"?"Read link":"Extract recipe";
-  $("recipe-import-submit").disabled=mode==="ai"&&!aiEnabled;
+  $("recipe-import-submit").disabled=mode!=="web"&&!aiEnabled;
   $("recipe-import").showModal();
 }
 function showSocialPreview(preview) {
   socialPreview=preview; recipeImportMode="social";
-  $("recipe-url-fields").hidden=true; $("recipe-ai-fields").hidden=true; $("recipe-social-fields").hidden=false;
+  $("recipe-url-fields").hidden=true; $("recipe-ai-fields").hidden=true; $("recipe-scan-fields").hidden=true; $("recipe-social-fields").hidden=false;
   $("recipe-social-title").textContent=preview.title||preview.platform+" video";
   $("recipe-social-author").textContent=[preview.platform,preview.author].filter(Boolean).join(" · ");
   $("recipe-social-original").href=preview.source;
@@ -136,22 +185,32 @@ function showSocialPreview(preview) {
 }
 function importBusy(busy) {
   $("recipe-import-cancel").disabled=busy;
+  $("recipe-import-progress").hidden=!busy;
+  for(const id of ["recipe-scan-camera","recipe-scan-file","recipe-video-file","recipe-transcript","recipe-import-extracted","recipe-transcript-retry","recipe-social-text","recipe-linked-select","recipe-url"]) $(id).disabled=busy;
   $("recipe-linked-import").disabled=busy;
   $("recipe-social-manual").disabled=busy;
   $("recipe-social-back").disabled=busy;
-  $("recipe-import-submit").disabled=busy||((recipeImportMode==="ai"||recipeImportMode==="social")&&!aiEnabled);
+  $("recipe-import-submit").disabled=busy||(recipeImportMode!=="web"&&!aiEnabled);
 }
-function reviewImported(draft) {
-  $("recipe-import").close(); openRecipeEditor(draft);
-  $("recipe-editor-status").textContent="Imported draft — review quantities and instructions before saving.";
+function reviewImported(draft, transcript="") {
+  $("recipe-import").close(); openRecipeEditor(draft,transcript);
+  $("recipe-editor-status").textContent=(!draft.title||!draft.ingredients?.length||!draft.steps?.length)?"Partial recipe — add missing details before saving.":"Imported draft — review quantities and instructions before saving.";
 }
 async function waitForRecipeJob(job) {
   $("recipe-import-status").textContent="Extracting recipe locally. This can take several minutes…";
   while(true) {
     await new Promise(resolve=>setTimeout(resolve,2000));
     const result=await requestJSON("/api/recipes/job?id="+encodeURIComponent(job.id));
-    if(result.state==="error") throw new Error(result.error);
-    if(result.state==="done") return result.recipe;
+    if(result.stage) $("recipe-import-status").textContent=result.stage+"…";
+    if(result.transcript) {
+      $("recipe-import-evidence").hidden=false;
+      $("recipe-import-extracted").value=result.transcript;
+    }
+    if(result.state==="error") {
+      if(result.transcript) $("recipe-import-evidence").open=true;
+      throw new Error(result.error);
+    }
+    if(result.state==="done") return result;
   }
 }
 async function importLinkedRecipe() {
@@ -169,8 +228,9 @@ async function importLinkedRecipe() {
 async function importRecipe(e) {
   e.preventDefault();
   const status=$("recipe-import-status"); importBusy(true);
+  $("recipe-import-evidence").hidden=true; $("recipe-import-extracted").value="";
   try {
-    let draft;
+    let draft, extracted="";
     if(recipeImportMode==="web") {
       status.textContent="Reading link…";
       const result=await recipePost("link",{url:$("recipe-url").value});
@@ -181,16 +241,22 @@ async function importRecipe(e) {
       if(!text) throw new Error("Paste a recipe description or transcript first.");
       const transcript=(socialPreview.title?"Video title: "+socialPreview.title+"\n":"")+text;
       const job=await recipePost("transcript",{transcript,video_source:socialPreview.source});
-      draft=await waitForRecipeJob(job);
+      ({recipe:draft,transcript:extracted=""}=await waitForRecipeJob(job));
+    } else if(recipeImportMode==="scan") {
+      const file=$("recipe-scan-camera").files[0]||$("recipe-scan-file").files[0];
+      if(!file) throw new Error("Take or choose a recipe photo.");
+      status.textContent="Uploading recipe photo…";
+      const job=await requestJSON("/api/recipes/scan",{method:"POST",headers:{...writeHeaders(false),"Content-Type":file.type||"application/octet-stream"},body:file});
+      ({recipe:draft,transcript:extracted=""}=await waitForRecipeJob(job));
     } else {
       const file=$("recipe-video-file").files[0], transcript=$("recipe-transcript").value.trim();
       if(!file&&!transcript) throw new Error("Choose a video or enter captions.");
       if(file&&transcript) throw new Error("Choose either video or captions for this import.");
       status.textContent=file?"Uploading video…":"Starting local AI…";
       const job=file?await requestJSON("/api/recipes/video",{method:"POST",headers:{...writeHeaders(false),"Content-Type":file.type||"application/octet-stream"},body:file}):await recipePost("transcript",{transcript});
-      draft=await waitForRecipeJob(job);
+      ({recipe:draft,transcript:extracted=""}=await waitForRecipeJob(job));
     }
-    reviewImported(draft);
+    reviewImported(draft,extracted);
   } catch(e) { status.textContent=e.message; }
   finally {importBusy(false);}
 }
@@ -205,6 +271,7 @@ function scaledIngredient(line, factor) {
 function openRecipeDetail(r, options={}) {
   currentRecipe=r;
   $("recipe-plan").hidden=!!options.readOnly;
+  $("recipe-grocery").hidden=!!options.readOnly || !r.id || !r.ingredients?.length;
   $("recipe-edit").hidden=!!options.readOnly;
   $("recipe-delete").hidden=!!options.readOnly; const body=$("recipe-detail-body"); body.replaceChildren(el("h2",null,r.title));
   if(r.photo) {const img=el("img","recipe-detail-photo");img.src=recipeImage(r.photo);img.alt=r.title;body.append(img);}
@@ -231,4 +298,57 @@ function openRecipeDetail(r, options={}) {
   }
   body.append(sources);
   $("recipe-detail").showModal();
+}
+
+
+let groceryRecipe = null;
+function setRecipeIngredientSelection(selected) {
+  $("recipe-grocery-items").querySelectorAll("input[type=checkbox]").forEach(x=>x.checked=selected);
+}
+async function openRecipeGrocery(recipe) {
+  groceryRecipe=recipe;
+  const count=$("recipe-detail-body").querySelector("input[type=number]");
+  $("recipe-grocery-servings").value=count?.value || recipe.servings || "";
+  $("recipe-grocery-servings").disabled=!recipe.servings;
+  $("recipe-grocery-title").textContent="Shop ingredients · "+recipe.title;
+  $("recipe-grocery-note").textContent=recipe.servings
+    ? "Select ingredients. Original amounts are shown; recognized quantities scale to the selected servings."
+    : "Original servings are unknown; ingredients will be added as written.";
+  const list=$("recipe-grocery-items");
+  list.replaceChildren();
+  recipe.ingredients.forEach((ingredient,i)=>{
+    const label=el("label","check-line"), input=el("input");
+    input.type="checkbox";input.checked=true;input.value=i;
+    label.append(input,el("span",null,ingredient));list.append(label);
+  });
+  $("recipe-grocery-week").replaceChildren();
+  $("recipe-grocery-status").textContent="Loading shopping weeks…";
+  $("recipe-grocery-save").disabled=true;
+  $("recipe-detail").close();
+  $("recipe-grocery-dialog").showModal();
+  try {
+    const data=await requestJSON("/api/groceries"+weekQuery());
+    const weeks=[data.currentWeek,shiftDate(data.currentWeek,7),shiftDate(data.currentWeek,14),shiftDate(data.currentWeek,21)];
+    if(!weeks.includes(data.week)) weeks.push(data.week);
+    $("recipe-grocery-week").replaceChildren(...weeks.map(w=>new Option(weekLabel(w),w)));
+    $("recipe-grocery-week").value=data.week;
+    $("recipe-grocery-status").textContent="";
+    $("recipe-grocery-save").disabled=false;
+  } catch(e) { $("recipe-grocery-status").textContent=e.message; }
+}
+async function addRecipeGroceries(event) {
+  event.preventDefault();
+  const indices=[...$("recipe-grocery-items").querySelectorAll("input:checked")].map(x=>Number(x.value));
+  if(!indices.length) { $("recipe-grocery-status").textContent="Choose at least one ingredient.";return; }
+  const week=$("recipe-grocery-week").value;
+  const servings=$("recipe-grocery-servings").value?Number($("recipe-grocery-servings").value):null;
+  $("recipe-grocery-save").disabled=true;
+  $("recipe-grocery-cancel").disabled=true;
+  try {
+    await mealPost("/api/groceries",{week,action:"add_recipe",recipeId:groceryRecipe.id,indices,servings});
+    $("recipe-grocery-dialog").close();
+    planWeek=week;
+    selectView("groceries");
+  } catch(e) { $("recipe-grocery-status").textContent=e.message; }
+  finally { $("recipe-grocery-save").disabled=false; $("recipe-grocery-cancel").disabled=false; }
 }

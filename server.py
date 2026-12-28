@@ -33,7 +33,7 @@ import certifi
 import icalendar
 import recurring_ical_events
 
-from homeboard_features import MAX_PHOTO_BYTES, PHOTO_TYPES, event_emoji, photo_file, photo_urls
+from homeboard_features import MAX_PHOTO_BYTES, PHOTO_TYPES, event_emoji, photo_file, photo_urls, calendar_window
 from household_auth import COOKIE, SESSION_SECONDS, HouseholdAuth, write_private_json
 from household_settings import preferences, update_preferences
 from photo_upload import store_photo
@@ -129,9 +129,7 @@ def to_local(v):
 def fetch_calendar():
     cfg = CONFIG["calendar"]
     today = date.today()
-    start_of_week = 6 if cfg.get("week_start", "sunday") == "sunday" else 0
-    first = today - timedelta(days=(today.weekday() - start_of_week) % 7)
-    last = first + timedelta(days=7 * cfg.get("weeks", 4))
+    first, weeks, month, last = calendar_window(today, cfg)
     events, errors = [], []
     for feed in cfg["feeds"]:
         url = feed["url"].replace("webcal://", "https://", 1)
@@ -171,7 +169,8 @@ def fetch_calendar():
         except GoogleError as e:
             errors.append(str(e))
     events.sort(key=lambda e: (e["start"], e["title"]))
-    return {"first": first.isoformat(), "weeks": cfg.get("weeks", 4), "events": events, "errors": errors}
+    return {"first": first.isoformat(), "weeks": weeks, "month": month.isoformat() if month else None,
+            "as_of": today.isoformat(), "event_end": last.isoformat(), "events": events, "errors": errors}
 
 
 # ---------- weather ----------
@@ -823,7 +822,7 @@ class Handler(BaseHTTPRequestHandler):
                     except GoogleError:
                         return self.redirect("/?view=settings&kiosk=0&google=failed")
                 return self.send(404, {"error":"Not found."})
-            if path.startswith("/api/meals") or path == "/api/groceries":
+            if path.startswith("/api/meals") or path in ("/api/groceries", "/api/groceries/job"):
                 if not self.signed_in():
                     return self.send(403, {"error":"Enable household sign-in to use meal planning."})
                 week_start = CONFIG["calendar"].get("week_start","sunday")
@@ -836,7 +835,9 @@ class Handler(BaseHTTPRequestHandler):
                 if path == "/api/meals/detail":
                     return self.send(200, MEALS.get(params.get("id")))
                 if path == "/api/groceries":
-                    return self.send(200, {**MEALS.grocery(week), "currentWeek":current_week})
+                    return self.send(200, {**MEALS.grocery(week), "currentWeek":current_week, "aiEnabled":VIDEO.enabled()})
+                if path == "/api/groceries/job":
+                    return self.send(200, VIDEO.get(params.get("id")))
                 return self.send(404, {"error":"Not found."})
             if path.startswith("/api/recipes"):
                 if not self.signed_in():
@@ -877,10 +878,14 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/config":
                 return self.send(200, CONFIG.get("display", {}))
             if path == "/api/calendar":
+                hit = _cache.get("cal")
+                if hit and hit[1].get("as_of") not in (None, date.today().isoformat()):
+                    _cache.pop("cal", None)
                 base = cached("cal", CONFIG["calendar"].get("refresh_minutes", 10) * 60, fetch_calendar)
                 if self.signed_in():
                     first = day(base["first"])
-                    entries = MEALS.calendar_events(first,first+timedelta(days=base["weeks"]*7))
+                    end = day(base["event_end"]) if base.get("event_end") else first+timedelta(days=base["weeks"]*7)
+                    entries = MEALS.calendar_events(first,end)
                     return self.send(200, {**base,"events":sorted(base["events"]+entries,key=lambda e:(e["start"],e["title"]))})
                 return self.send(200, base)
             if path == "/api/weather":
@@ -955,9 +960,11 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send(404, {"error":"Not found."})
                 _cache.pop("cal", None)
                 return self.send(200, {"ok":True})
-            if path.startswith("/api/meals/") or path == "/api/groceries":
+            if path.startswith("/api/meals/") or path in ("/api/groceries", "/api/groceries/scan"):
                 if not self.signed_in():
                     return self.send(403, {"error":"Enable household sign-in to use meal planning."})
+                if path == "/api/groceries/scan":
+                    return self.scan_import_photo(grocery=True)
                 data = self.read_json()
                 if not isinstance(data,dict):
                     raise ValueError("Invalid meal or grocery request.")
@@ -974,6 +981,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send(403, {"error": "Enable household sign-in to use recipes."})
                 if path == "/api/recipes/photo":
                     return self.upload_photo(RECIPES.photos, recipe=True)
+                if path == "/api/recipes/scan":
+                    return self.scan_import_photo()
                 if path == "/api/recipes/video":
                     return self.upload_recipe_video()
                 data = self.read_json()
@@ -1012,7 +1021,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send(403, {"error": "Enable household sign-in to edit settings."})
                 data = self.read_json()
                 with _settings_lock:
-                    updated = update_preferences(CONFIG, data)
+                    updated = update_preferences(CONFIG, data, photo_urls(PHOTOS_DIR))
                     write_private_json(DATA_DIR / "config.json", updated)
                     CONFIG.update(updated)
                     _cache.pop("cal", None)
@@ -1054,6 +1063,28 @@ class Handler(BaseHTTPRequestHandler):
             if path:
                 Path(path).unlink(missing_ok=True)
             VIDEO.fail(key, "Video upload failed.")
+            raise
+        return self.send(202, {"id":key})
+
+    def scan_import_photo(self, grocery=False):
+        if (self.headers.get("X-Homeboard-Request") != "1"
+                or self.headers.get_content_type() not in {"image/jpeg","image/png","image/webp","application/octet-stream"}):
+            raise ValueError("Use a JPEG, PNG or WebP photo.")
+        length = int(self.headers.get("Content-Length", "0"))
+        if not 0 < length <= MAX_PHOTO_BYTES:
+            return self.send(413, {"error":"Photo must be no larger than 25 MiB."})
+        key = VIDEO.reserve()
+        try:
+            self.connection.settimeout(30)
+            data = self.rfile.read(length)
+            if len(data) != length:
+                raise ValueError("Incomplete image upload.")
+            if grocery:
+                VIDEO.start_grocery(key, data)
+            else:
+                VIDEO.start(key, image=data)
+        except Exception:
+            VIDEO.fail(key, "Photo upload failed.")
             raise
         return self.send(202, {"id":key})
 

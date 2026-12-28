@@ -12,8 +12,8 @@ MAX_EDGE = 3840
 FORMATS = ["JPEG", "PNG", "WEBP"]
 
 
-def store_photo(directory, data):
-    """Store sanitized JPEG, deduplicate by normalized bytes; never keep original metadata."""
+def normalize_photo(data, max_edge=MAX_EDGE):
+    """Decode a bounded image and return normalized JPEG bytes without metadata."""
     try:
         with Image.open(io.BytesIO(data), formats=FORMATS) as image:
             width, height = image.size
@@ -25,7 +25,7 @@ def store_photo(directory, data):
         with Image.open(io.BytesIO(data), formats=FORMATS) as image:
             # Correct phone orientation before resizing; remove metadata on export.
             image = ImageOps.exif_transpose(image)
-            image.thumbnail((MAX_EDGE, MAX_EDGE), Image.Resampling.LANCZOS)
+            image.thumbnail((max_edge, max_edge), Image.Resampling.LANCZOS)
             if "A" in image.getbands() or "transparency" in image.info:
                 rgba = image.convert("RGBA")
                 rgb = Image.new("RGB", rgba.size, "black")
@@ -35,10 +35,15 @@ def store_photo(directory, data):
             rgb.info.clear()
             result = io.BytesIO()
             rgb.save(result, format="JPEG", quality=88, optimize=True)
-            content = result.getvalue()
+            return result.getvalue()
     except (UnidentifiedImageError, Image.DecompressionBombError, OSError, SyntaxError) as exc:
         raise ValueError("Unsupported or damaged image. Use JPEG, PNG or WebP.") from exc
 
+
+
+def store_photo(directory, data):
+    """Store sanitized JPEG, deduplicate by normalized bytes; never keep original metadata."""
+    content = normalize_photo(data)
     directory = Path(directory)
     if directory.is_symlink():
         raise ValueError("Photo folder cannot be a symbolic link.")

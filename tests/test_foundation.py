@@ -10,7 +10,7 @@ from unittest.mock import patch
 from urllib.error import HTTPError
 from urllib.request import urlopen
 
-from homeboard_features import event_emoji, photo_file, photo_urls
+from homeboard_features import event_emoji, photo_file, photo_urls, calendar_window
 
 
 class Helpers(unittest.TestCase):
@@ -20,6 +20,30 @@ class Helpers(unittest.TestCase):
         self.assertEqual(event_emoji("BOOK CLUB: March", rules), "📚")
         self.assertEqual(event_emoji("bookclubber", rules), "")
         self.assertEqual(event_emoji("Untitled", []), "")
+
+    def test_fixed_calendar_month_is_stable(self):
+        for day in (1, 14, 28, 31):
+            first, weeks, month, end = calendar_window(date(2026, 12, day), {})
+            self.assertEqual((first, weeks, month), (date(2026, 11, 29), 5, date(2026, 12, 1)))
+            self.assertGreaterEqual(end, date(2027, 1, 3))
+        first, weeks, month, _ = calendar_window(date(2027, 1, 1), {})
+        self.assertEqual((first, weeks, month), (date(2026, 12, 27), 6, date(2027, 1, 1)))
+
+    def test_fixed_month_week_starts_and_row_counts(self):
+        self.assertEqual(calendar_window(date(2026, 2, 15), {})[:3],
+                         (date(2026, 2, 1), 4, date(2026, 2, 1)))
+        self.assertEqual(calendar_window(date(2026, 2, 15), {"week_start":"monday"})[:3],
+                         (date(2026, 1, 26), 5, date(2026, 2, 1)))
+        self.assertEqual(calendar_window(date(2026, 5, 15), {})[:3],
+                         (date(2026, 4, 26), 6, date(2026, 5, 1)))
+        self.assertEqual(calendar_window(date(2028, 2, 29), {"week_start":"monday"})[:3],
+                         (date(2028, 1, 31), 5, date(2028, 2, 1)))
+
+    def test_rolling_calendar_and_agenda_horizon(self):
+        today = date(2026, 12, 28)
+        first, weeks, month, end = calendar_window(today, {"view_mode":"rolling","weeks":4})
+        self.assertEqual((first,weeks,month,end), (date(2026,12,27),4,None,date(2027,1,24)))
+        self.assertEqual(calendar_window(today, {"weeks":4})[3], end)
 
     def test_photos(self):
         with tempfile.TemporaryDirectory() as d:

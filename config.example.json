@@ -4,12 +4,16 @@
 
   "display": {
     "background": "backgrounds/background-1366.jpg",
+    "theme": "charcoal",
+    "accent": "default",
+    "background_mode": "plain",
     "clock_24h": true,
     "background_dim": 0.15,
     "screensaver": { "enabled": false, "idle_seconds": 120, "photo_seconds": 20 }
   },
 
   "calendar": {
+    "view_mode": "month",
     "weeks": 4,
     "week_start": "sunday",
     "refresh_minutes": 10,

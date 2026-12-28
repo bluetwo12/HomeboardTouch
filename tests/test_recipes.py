@@ -1,3 +1,5 @@
+import base64
+import io
 import json
 import shutil
 import subprocess
@@ -8,7 +10,9 @@ from pathlib import Path
 from unittest.mock import patch
 
 from recipes import RecipeStore, parse_html, public_address, validate_url
-from recipe_video import VideoJobs, evidence, extract
+from recipe_video import VideoJobs, ContextLimit, evidence, extract, extract_grocery_photo, local_post
+from urllib.error import HTTPError
+from PIL import Image
 
 DRAFT = {"title":"Test tomato pasta", "ingredients":["2 cups pasta","1 tsp salt"], "steps":["Cook pasta."], "servings":2}
 
@@ -54,6 +58,96 @@ class RecipeTests(unittest.TestCase):
             self.assertIn("AI draft",result["notes"])
             self.assertIn("Cook pasta",request.call_args.args[1].decode())
         with self.assertRaises(ValueError): extract({}, transcript="test")
+
+    def test_photo_recipe_partial_review(self):
+        cfg={"ollama_url":"http://localhost:11434","model":"vision"}
+        photo=io.BytesIO()
+        Image.new("RGB",(2500,1400),"white").save(photo,"PNG")
+        reply={"message":{"content":json.dumps({"title":None,"ingredients":["2 eggs","1 cup flour"],"steps":[],"servings":"unknown"})}}
+        with patch("recipe_video.local_post",return_value=reply) as post:
+            result=extract(cfg,image=photo.getvalue())
+        self.assertEqual(result["title"],"")
+        self.assertEqual(result["ingredients"],["2 eggs","1 cup flour"])
+        self.assertEqual(result["steps"],[])
+        self.assertIsNone(result["servings"])
+        self.assertIn("add missing title, directions",result["notes"])
+        payload=json.loads(post.call_args.args[1])
+        image=Image.open(io.BytesIO(base64.b64decode(payload["messages"][0]["images"][0])))
+        self.assertEqual(image.format,"JPEG")
+        self.assertEqual(max(image.size),2048)
+        with self.assertRaises(ValueError): extract(cfg,image=b"invalid")
+        with patch("recipe_video.local_post",return_value={"message":{"content":'{"title":"Something","ingredients":[],"steps":[]}'}}):
+            with self.assertRaisesRegex(ValueError,"usable ingredients"): extract(cfg,transcript="nothing")
+
+    def test_context_retry_retains_transcript(self):
+        cfg={"ollama_url":"http://localhost:11434","model":"vision"}
+        stages=[]
+        response={"message":{"content":json.dumps(DRAFT)}}
+        with patch("recipe_video.evidence",return_value=(list("abcdefgh"),"Whisper words")), patch("recipe_video.local_post",side_effect=[ContextLimit("limit"),response]) as post:
+            result=extract(cfg,path="video",progress=lambda stage,**kw:stages.append(stage))
+        first,second=[json.loads(c.args[1])["messages"][0] for c in post.call_args_list]
+        self.assertEqual(len(first["images"]),8)
+        self.assertEqual(second["images"],list("aceg"))
+        self.assertEqual(first["content"],second["content"])
+        self.assertIn("Whisper words",second["content"])
+        self.assertIn("Used 4 of 8",result["notes"])
+        self.assertTrue(any("Retrying" in x for x in stages))
+
+    def test_safe_backend_error(self):
+        err=HTTPError("http://localhost:11434/api/chat",400,"Bad request",{},io.BytesIO(b'{"error":"request exceeds available context size; secret"}'))
+        with patch("recipe_video.urllib.request.build_opener") as opener:
+            opener.return_value.open.side_effect=err
+            with self.assertRaises(ContextLimit) as raised:
+                local_post("http://localhost:11434/api/chat",b"{}","application/json")
+        self.assertNotIn("secret",str(raised.exception))
+
+    def test_failed_job_preserves_transcript_and_stage(self):
+        jobs=VideoJobs({"ollama_url":"http://localhost:11434","model":"vision"})
+        key=jobs.reserve()
+        def fail(*args,**kwargs):
+            kwargs["progress"]("Audio transcription complete",transcript="2 eggs")
+            kwargs["progress"]("Extracting recipe with Ollama")
+            raise ValueError("Ollama failed.")
+        with patch("recipe_video.extract",side_effect=fail):
+            jobs.start(key,transcript="test")
+            for _ in range(50):
+                if jobs.get(key)["state"]=="error": break
+                time.sleep(.01)
+        self.assertEqual(jobs.get(key)["transcript"],"2 eggs")
+        self.assertEqual(jobs.get(key)["stage"],"Extracting recipe with Ollama")
+        self.assertEqual(jobs.get(key)["error"],"Ollama failed.")
+
+    def test_grocery_photo_vision(self):
+        cfg = {"ollama_url":"http://localhost:11434","model":"vision"}
+        photo = io.BytesIO()
+        Image.new("RGB",(2300,1200),"white").save(photo,"PNG")
+        draft = {"items":[" 2 lbs beef ","1 gallon milk"],"notes":"Check handwriting."}
+        with patch("recipe_video.local_post",return_value={"message":{"content":json.dumps(draft)}}) as request:
+            result = extract_grocery_photo(cfg, photo.getvalue())
+            self.assertEqual(result,{"items":["2 lbs beef","1 gallon milk"],"notes":"Check handwriting."})
+            self.assertEqual(request.call_args.args[0],"http://localhost:11434/api/chat")
+            payload = json.loads(request.call_args.args[1])
+            self.assertEqual(payload["model"],"vision")
+            image = Image.open(io.BytesIO(base64.b64decode(payload["messages"][0]["images"][0])))
+            self.assertEqual(image.format,"JPEG")
+            self.assertEqual(max(image.size),2048)
+        for invalid in [{"items":"milk"},{"items":["a\nb"]},{"items":[1]},{"items":["x"]*101}]:
+            with patch("recipe_video.local_post",return_value={"message":{"content":json.dumps(invalid)}}):
+                with self.assertRaises(ValueError): extract_grocery_photo(cfg, photo.getvalue())
+        with self.assertRaises(ValueError): extract_grocery_photo(cfg,b"not an image")
+
+    def test_grocery_job(self):
+        jobs = VideoJobs({"ollama_url":"http://localhost:11434","model":"vision"})
+        key = jobs.reserve()
+        with self.assertRaises(ValueError): jobs.reserve()
+        draft = {"items":["Milk"],"notes":""}
+        with patch("recipe_video.extract_grocery_photo",return_value=draft):
+            jobs.start_grocery(key,b"photo")
+            for _ in range(50):
+                if jobs.get(key)["state"]=="done": break
+                time.sleep(.01)
+        self.assertEqual(jobs.get(key)["grocery"],draft)
+        self.assertNotEqual(jobs.reserve(),key)
 
     def test_job(self):
         jobs = VideoJobs({"ollama_url":"http://localhost:11434","model":"vision"})

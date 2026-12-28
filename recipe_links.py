@@ -11,6 +11,7 @@ URL_RE = re.compile(r"https?://[^\s<>\x00-\x1f\"']+", re.I)
 YOUTUBE_ID = re.compile(r"[A-Za-z0-9_-]{11}\Z")
 YOUTUBE_HOSTS = {"youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be", "www.youtu.be"}
 INSTAGRAM_HOSTS = {"instagram.com", "www.instagram.com", "m.instagram.com"}
+FACEBOOK_HOSTS = {"facebook.com","www.facebook.com","m.facebook.com","fb.watch","www.fb.watch"}
 TIKTOK_HOSTS = {"tiktok.com", "www.tiktok.com", "m.tiktok.com", "vm.tiktok.com", "vt.tiktok.com"}
 
 
@@ -45,6 +46,17 @@ def platform(url):
         if not YOUTUBE_ID.fullmatch(ident):
             raise ValueError("Share a specific YouTube video or Short, not a channel or playlist.")
         return "YouTube", "https://www.youtube.com/watch?v=" + ident, ident
+    if host in FACEBOOK_HOSTS:
+        path = parts.path.rstrip("/")
+        query = parse_qs(parts.query)
+        if host.endswith("fb.watch"):
+            if re.fullmatch(r"/[A-Za-z0-9_-]+",path):
+                return "Facebook", "https://fb.watch"+path+"/", ""
+        elif path == "/watch" and re.fullmatch(r"[0-9]+",query.get("v",[""])[0]):
+            return "Facebook","https://www.facebook.com/watch/?v="+query["v"][0],""
+        elif re.fullmatch(r"/(?:reel/[0-9]+|share/(?:r/|v/|p/)?[A-Za-z0-9_-]+|(?:[^/]+/)?videos/[0-9]+|[^/]+/posts/[A-Za-z0-9_-]+)",path):
+            return "Facebook","https://www.facebook.com"+path+"/",""
+        raise ValueError("Share an individual Facebook video, Reel or post.")
     if host in INSTAGRAM_HOSTS:
         if not re.fullmatch(r"/(?:p|reel|reels|tv)/[A-Za-z0-9_-]+/?", parts.path):
             raise ValueError("Share an individual Instagram post or Reel.")
@@ -109,21 +121,27 @@ def page_metadata(html):
 
 
 def linked_urls(description):
-    candidates = []
-    for match in URL_RE.finditer(description):
+    candidates = {}
+    for match in URL_RE.finditer(description[:25000]):
         candidate = match.group().rstrip(".,;!?)]}")
         try:
             parts = validate_url(candidate)
             name, _, _ = platform(candidate)
-            if name or parts.hostname.lower() in YOUTUBE_HOSTS | INSTAGRAM_HOSTS | TIKTOK_HOSTS:
+            if name or parts.hostname.lower() in YOUTUBE_HOSTS | INSTAGRAM_HOSTS | TIKTOK_HOSTS | FACEBOOK_HOSTS:
                 continue
-            if len(candidate) <= 2000 and candidate not in candidates:
-                candidates.append(candidate)
+            if len(candidate) > 2000:
+                continue
+            # Prioritize recipe-looking links over unrelated affiliate/shop links.
+            prefix = description[max(0,match.start()-80):match.start()].split("\n")[-1].lower()
+            score = (3 if re.search(r"recipe|ingredients|print", prefix) else 0) + (2 if "recipe" in parts.path.lower() else 0)
+            if re.search(r"affiliate|shop|cookbook|tools",prefix) or parts.hostname.lower() in {"amzn.to","amzlink.to","amazon.com","www.amazon.com","link.amazon"}:
+                score -= 3
+            candidates[candidate] = max(score,candidates.get(candidate,-10))
         except ValueError:
             continue
-        if len(candidates) >= 8:
+        if len(candidates)>=50:
             break
-    return candidates
+    return sorted(candidates,key=candidates.get,reverse=True)[:8]
 
 
 def import_link(value, config=None):

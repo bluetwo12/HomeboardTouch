@@ -38,6 +38,21 @@ function initMeals() {
     $("meal-detail").close();
     openRecipeDetail(currentMeal.recipe,{readOnly:true,servings:currentMeal.servings,ingredients:currentMeal.scaledIngredients});
   };
+  $("grocery-walmart").onclick=()=>openWalmartReview();
+  $("grocery-scan").onclick=openGroceryScan;
+  $("grocery-scan-camera").onchange=()=>pickGroceryPhoto("grocery-scan-camera");
+  $("grocery-scan-file").onchange=()=>pickGroceryPhoto("grocery-scan-file");
+  $("grocery-scan-run").onclick=scanGroceryPhoto;
+  $("grocery-scan-form").onsubmit=saveScannedGroceries;
+  $("grocery-scan-cancel").onclick=()=>$("grocery-scan-dialog").close();
+  $("grocery-scan-dialog").addEventListener("close",clearGroceryPhoto);
+  $("grocery-scan-dialog").addEventListener("cancel",e=>{if(groceryScanBusy)e.preventDefault();});
+  $("walmart-close").onclick=()=>$("walmart-dialog").close();
+  $("walmart-dialog").addEventListener("cancel",e=>{if($("walmart-prepare").disabled) e.preventDefault();});
+  $("walmart-all").onclick=()=>selectWalmartItems(true);
+  $("walmart-none").onclick=()=>selectWalmartItems(false);
+  $("walmart-form").onsubmit=prepareWalmartCart;
+  $("walmart-items").addEventListener("input",invalidateWalmartCart);
   $("grocery-add-form").onsubmit=e=>{
     e.preventDefault(); const text=$("grocery-add").value.trim();
     if(text) changeGrocery({action:"add",text});
@@ -191,7 +206,7 @@ async function loadGroceries(version=viewVersion,quiet=false) {
     const data=await requestJSON("/api/groceries"+weekQuery());
     if(seq!==groceryLoadSeq||version!==viewVersion||week!==planWeek||activeView!=="groceries"||groceryBusy) return;
     const changed=JSON.stringify(groceryData)!==JSON.stringify(data);
-    planWeek=data.week; planCurrentWeek=data.currentWeek; groceryData=data;
+    planWeek=data.week; planCurrentWeek=data.currentWeek; groceryData=data; groceryAiEnabled=!!data.aiEnabled;
     $("grocery-tools").hidden=false; $("grocery-meals-open").hidden=false; $("grocery-items").hidden=false; $("grocery-add-form").hidden=false;
     $("grocery-status").textContent="";
     $("grocery-week-label").textContent=weekLabel(planWeek);
@@ -204,6 +219,7 @@ function renderGroceries() {
   const items=groceryData.items;
   const needed=items.filter(x=>x.state==="needed").length, checked=items.filter(x=>x.state==="checked").length;
   $("grocery-summary").textContent=needed+" to buy · "+checked+" checked off";
+  $("grocery-walmart").disabled=!needed;
   if(!items.length) list.append(el("p",null,"No ingredients yet. Plan meals or add a grocery item."));
   for(const [state,title] of [["needed","To buy"],["checked","Purchased"],["pantry","Already have"]]) {
     const groupItems=items.filter(x=>x.state===state);
@@ -257,4 +273,145 @@ async function changeGrocery(data) {
     $("grocery-items").querySelectorAll("button,input").forEach(x=>x.disabled=false);
     if(activeView==="groceries"&&(week!==planWeek||version!==viewVersion)) loadGroceries();
   }
+}
+
+
+let walmartWeek="";
+function invalidateWalmartCart() {
+  $("walmart-open").hidden=true;
+  $("walmart-open").removeAttribute("href");
+  $("walmart-status").textContent="";
+}
+function selectWalmartItems(selected) {
+  $("walmart-items").querySelectorAll(".walmart-include").forEach(x=>x.checked=selected);
+  invalidateWalmartCart();
+}
+function openWalmartReview(selectedIds=null) {
+  const needed=groceryData?.items.filter(x=>x.state==="needed")||[];
+  if(!needed.length) return;
+  walmartWeek=planWeek;
+  invalidateWalmartCart();
+  const list=$("walmart-items");
+  list.replaceChildren();
+  for(const item of needed) {
+    const row=el("section","walmart-row"); row.dataset.itemId=item.id;
+    const label=el("label","check-line"), include=el("input","walmart-include");
+    include.type="checkbox"; include.checked=!selectedIds||selectedIds.has(item.id);
+    label.append(include,el("strong",null,item.text));
+    const link=el("a",null,"Find on Walmart");link.href="https://www.walmart.com/search?q="+encodeURIComponent(item.walmartQuery||item.text);link.target="_blank";link.rel="noopener noreferrer";
+    const productLabel=el("label",null,"Walmart product URL or item ID");
+    const product=el("input","walmart-product");product.type="text";product.maxLength=2000;product.placeholder="Paste a product link or ID";
+    product.value=item.walmartMatch?.product||"";
+    productLabel.append(product);
+    const qtyLabel=el("label",null,"Packages"),qty=el("input","walmart-quantity");qty.type="number";qty.min=1;qty.max=99;qty.step=1;qty.value=item.walmartMatch?.quantity||1;qtyLabel.append(qty);
+    const rememberLabel=el("label","check-line"), remember=el("input","walmart-remember");remember.type="checkbox";remember.checked=true;rememberLabel.append(remember,el("span",null,"Remember product for future lists"));
+    const fields=el("div","walmart-fields");fields.append(productLabel,qtyLabel);
+    const links=el("div","recipe-actions"); links.append(link);
+    if(item.walmartMatch?.product) {
+      const saved=el("a",null,"View saved product");saved.href="https://www.walmart.com/ip/"+encodeURIComponent(item.walmartMatch.product);saved.target="_blank";saved.rel="noopener noreferrer";links.append(saved);
+    }
+    row.append(label,links,fields,rememberLabel);
+    if(item.walmartMatch?.quantityChanged) row.append(el("small",null,"Grocery amount changed. Check the package count."));
+    list.append(row);
+  }
+  $("walmart-dialog").showModal();
+}
+async function prepareWalmartCart(event) {
+  event.preventDefault();invalidateWalmartCart();
+  const rows=[...$("walmart-items").querySelectorAll(".walmart-row")].filter(row=>row.querySelector(".walmart-include").checked);
+  if(!rows.length) { $("walmart-status").textContent="Select at least one grocery.";return; }
+  const products=rows.map(row=>({id:row.dataset.itemId,product:row.querySelector(".walmart-product").value.trim(),
+    quantity:Number(row.querySelector(".walmart-quantity").value),remember:row.querySelector(".walmart-remember").checked}));
+  if(products.some(x=>!x.product)) { $("walmart-status").textContent="Find and enter a Walmart product for each selected grocery.";return; }
+  $("walmart-prepare").disabled=true; $("walmart-close").disabled=true; $("walmart-all").disabled=true; $("walmart-none").disabled=true;
+  const controls=[...$("walmart-items").querySelectorAll("input")];controls.forEach(x=>x.disabled=true);
+  try {
+    const result=await mealPost("/api/groceries",{week:walmartWeek,action:"walmart",products});
+    $("walmart-open").href=result.url;
+    $("walmart-open").hidden=false;
+    $("walmart-status").textContent=result.products+" products · "+result.packages+" packages ready to transfer. Review availability, prices and your existing cart on Walmart before checkout.";
+  } catch(e) { $("walmart-status").textContent=e.message; }
+  finally { $("walmart-prepare").disabled=false; $("walmart-close").disabled=false; $("walmart-all").disabled=false; $("walmart-none").disabled=false; controls.forEach(x=>x.disabled=false); }
+}
+
+
+let groceryAiEnabled=false, groceryScanWeek="", groceryScanFile=null, groceryPreviewUrl="", groceryScanBusy=false;
+function clearGroceryPhoto() {
+  if(groceryPreviewUrl) URL.revokeObjectURL(groceryPreviewUrl);
+  groceryPreviewUrl="";groceryScanFile=null;
+  $("grocery-scan-preview").removeAttribute("src");$("grocery-scan-preview").hidden=true;
+  $("grocery-scan-camera").value="";$("grocery-scan-file").value="";
+  $("grocery-scan-run").disabled=true;
+}
+function openGroceryScan() {
+  clearGroceryPhoto();
+  groceryScanWeek=planWeek;
+  $("grocery-scan-week").textContent=weekLabel(groceryScanWeek);
+  $("grocery-scan-photo-controls").hidden=!groceryAiEnabled;
+  $("grocery-scan-status").textContent=groceryAiEnabled?"Choose a JPEG, PNG or WebP photo, or enter a list below.":"Local vision AI is not configured. You can still paste a shopping list.";
+  $("grocery-scan-items").value="";
+  $("grocery-scan-notes").textContent="";
+  $("grocery-scan-dialog").showModal();
+}
+function pickGroceryPhoto(id) {
+  const input=$(id), file=input.files[0];
+  if(!file)return;
+  if(groceryPreviewUrl)URL.revokeObjectURL(groceryPreviewUrl);
+  groceryScanFile=null;$("grocery-scan-preview").hidden=true;$("grocery-scan-preview").removeAttribute("src");
+  groceryPreviewUrl="";$("grocery-scan-run").disabled=true;
+  if(file.size>25*1024*1024) { $("grocery-scan-status").textContent="Photo exceeds 25 MiB.";return; }
+  if(file.type&&!["image/jpeg","image/png","image/webp"].includes(file.type)) {
+    $("grocery-scan-status").textContent="Use JPEG, PNG or WebP (convert HEIC first).";return;
+  }
+  groceryScanFile=file;groceryPreviewUrl=URL.createObjectURL(file);
+  $("grocery-scan-preview").src=groceryPreviewUrl;$("grocery-scan-preview").hidden=false;
+  $("grocery-scan-run").disabled=false;
+  $("grocery-scan-status").textContent="Photo selected.";
+  $("grocery-scan-notes").textContent="";
+}
+function setGroceryScanBusy(busy) {
+  groceryScanBusy=busy;
+  for(const id of ["grocery-scan-camera","grocery-scan-file","grocery-scan-items","grocery-scan-save","grocery-scan-shop","grocery-scan-cancel"]) $(id).disabled=busy;
+  $("grocery-scan-run").disabled=busy||!groceryScanFile;
+}
+async function scanGroceryPhoto() {
+  if(!groceryScanFile||groceryScanBusy)return;
+  if($("grocery-scan-items").value.trim()&&!confirm("Replace the current draft with a new photo transcription?"))return;
+  setGroceryScanBusy(true);
+  $("grocery-scan-status").textContent="Reading list with local AI…";
+  $("grocery-scan-notes").textContent="";
+  try {
+    const job=await requestJSON("/api/groceries/scan",{method:"POST",headers:{...writeHeaders(false),"Content-Type":groceryScanFile.type||"application/octet-stream"},body:groceryScanFile});
+    while(true) {
+      await new Promise(resolve=>setTimeout(resolve,2000));
+      const result=await requestJSON("/api/groceries/job?id="+encodeURIComponent(job.id));
+      if(result.state==="error")throw new Error(result.error);
+      if(result.state==="done") {
+        $("grocery-scan-items").value=result.grocery.items.join("\n");
+        $("grocery-scan-notes").textContent=result.grocery.notes||"Check the transcription against the photo.";
+        $("grocery-scan-status").textContent=result.grocery.items.length+" items found. Review before adding.";
+        break;
+      }
+    }
+  } catch(e) { $("grocery-scan-status").textContent=e.message; }
+  finally {setGroceryScanBusy(false);}
+}
+async function saveScannedGroceries(event) {
+  event.preventDefault();if(groceryScanBusy)return;
+  const items=splitLines($("grocery-scan-items").value);
+  if(!items.length||items.length>100||items.some(x=>x.length>300)){
+    $("grocery-scan-status").textContent="Enter 1–100 items, at most 300 characters per line.";return;
+  }
+  const shop=event.submitter?.id==="grocery-scan-shop";
+  setGroceryScanBusy(true);
+  groceryBusy=true;groceryLoadSeq++;groceryLoading=false;
+  try {
+    const result=await mealPost("/api/groceries",{week:groceryScanWeek,action:"add_many",items});
+    groceryData=result;
+    $("grocery-scan-dialog").close();
+    renderGroceries();
+    $("grocery-status").textContent=items.length+" items added.";
+    if(shop)openWalmartReview(new Set(result.addedIds));
+  } catch(e) {$("grocery-scan-status").textContent=e.message;}
+  finally {groceryBusy=false;setGroceryScanBusy(false);}
 }

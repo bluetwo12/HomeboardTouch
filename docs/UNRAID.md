@@ -78,7 +78,25 @@ The original unsecured mode is retained for compatibility when auth is disabled.
 In that mode settings changes and mobile uploads are disabled; do not expose it
 outside a trusted network.
 
-## 4. Photos and emojis
+## 4. Appearance, photos and emojis
+
+Open **Settings → Appearance** to choose Original, Modern charcoal, Warm
+minimalist, Midnight blue, Pure black, or Match device (light/dark). Pick an
+accent, a plain background or an image, and preview the selection before saving.
+Existing installations retain their original background and style until changed;
+new example configurations default to Modern charcoal with a plain background.
+Switching to plain leaves the selected image in the configuration so you can
+restore it later. Uploaded backgrounds are validated and normalized like photo
+uploads and also appear in the shared photo library. The setting is shared
+across household devices; Match device follows each device’s color preference.
+Changes apply on save without rebuilding Docker.
+
+**Settings → Calendar → Calendar layout** defaults to Fixed calendar month.
+All date positions stay the same throughout the month, with leading/trailing
+days muted and today highlighted. The grid automatically changes at the next
+month; Rolling weeks remains available. The weeks setting controls the rolling
+view and upcoming agenda horizon.
+
 
 Add JPEG, PNG or WebP photos (up to 25 MiB each) directly to data/photos.
 Use Settings → Photo frame, or set display.screensaver.enabled to true and

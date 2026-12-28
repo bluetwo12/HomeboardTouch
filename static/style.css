@@ -178,3 +178,19 @@ body.kiosk, body.kiosk * { cursor: none !important; }
   .event-button { min-height: 44px; }
   #sp-controls button { min-width: 44px; min-height: 44px; }
 }
+
+/* The fixed month has stable day positions; only the current day highlight moves. */
+#calendar-month { margin:0 0 .35rem; font-size:clamp(20px,2vw,36px); font-weight:500; letter-spacing:-.025em; }
+#calendar.fixed-month { grid-template-rows:auto auto minmax(0,1fr); }
+.fixed-month #grid { grid-template-rows:repeat(var(--calendar-rows), minmax(0,1fr)); }
+.fixed-month .day.past { opacity:1; }
+.fixed-month .day.outside-month { opacity:.55; }
+@media(min-width:701px) {
+  .fixed-month .num { height:clamp(26px,calc(31vh / var(--calendar-rows)),60px); font-size:clamp(20px,calc(24vh / var(--calendar-rows)),46px); flex-shrink:0; }
+  .fixed-month .day.today .num span { width:clamp(26px,calc(30vh / var(--calendar-rows)),58px); height:clamp(26px,calc(30vh / var(--calendar-rows)),58px); }
+  .fixed-month .wx { flex-shrink:0; min-height:0; }
+}
+@media(max-width:700px) {
+  .fixed-month #grid { grid-template-rows:none; }
+  .fixed-month .day.outside-month { opacity:.55; }
+}

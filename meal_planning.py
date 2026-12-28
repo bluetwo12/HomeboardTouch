@@ -7,6 +7,7 @@ from collections import defaultdict
 from contextlib import closing
 from datetime import date, timedelta
 from fractions import Fraction
+from urllib.parse import urlsplit, urlencode
 
 from recipes import clean
 
@@ -118,6 +119,35 @@ def format_quantity(amount, group):
     return (" ".join(x for x in (format_amount(amount),unit) if x))
 
 
+def walmart_product_id(value):
+    """Accept a numeric Walmart US item ID or a direct Walmart product URL."""
+    if not isinstance(value, str) or len(value) > 2000:
+        raise ValueError("Enter a Walmart product URL or numeric item ID.")
+    value = value.strip()
+    if re.fullmatch(r"[0-9]{1,18}", value):
+        return value
+    try:
+        url = urlsplit(value)
+        if (url.scheme == "https" and url.netloc.lower() in ("www.walmart.com", "walmart.com")
+                and url.path.startswith("/ip/")):
+            candidate = url.path.rstrip("/").rsplit("/", 1)[-1]
+            if re.fullmatch(r"[0-9]{1,18}", candidate):
+                return candidate
+    except ValueError:
+        pass
+    raise ValueError("Use a direct Walmart product URL or its numeric item ID.")
+
+
+def walmart_query(text):
+    parsed = parse_ingredient(text)
+    return parsed[1] if parsed else text
+
+
+def walmart_cart_url(products):
+    return "https://affil.walmart.com/cart/addToCart?" + urlencode(
+        {"items": ",".join(f"{key}|{qty}" for key, qty in products.items())}, safe="|,")
+
+
 def item_id(*parts):
     return hashlib.sha256(json.dumps(parts,ensure_ascii=False,separators=(",",":")).encode()).hexdigest()
 
@@ -189,6 +219,8 @@ class MealStore:
         db.execute("CREATE TABLE IF NOT EXISTS grocery_manual (id TEXT PRIMARY KEY, week TEXT NOT NULL, text TEXT NOT NULL, state TEXT NOT NULL)")
         db.execute("CREATE INDEX IF NOT EXISTS grocery_week ON grocery_manual(week)")
         db.execute("CREATE TABLE IF NOT EXISTS grocery_state (week TEXT NOT NULL, id TEXT NOT NULL, state TEXT NOT NULL, PRIMARY KEY(week,id))")
+        db.execute("CREATE TABLE IF NOT EXISTS grocery_manual_meta (id TEXT PRIMARY KEY, title TEXT NOT NULL, review INTEGER NOT NULL)")
+        db.execute("CREATE TABLE IF NOT EXISTS walmart_matches (ingredient TEXT PRIMARY KEY, product TEXT NOT NULL, text TEXT NOT NULL, quantity INTEGER NOT NULL)")
         return db
 
     def _list(self, db, first, end):
@@ -304,9 +336,19 @@ class MealStore:
         states=dict(db.execute("SELECT id,state FROM grocery_state WHERE week=?",(week,)))
         for item in generated:
             item["state"]=states.get(item["id"],"needed")
-        manual=[{"id":key,"text":text,"state":state,"manual":True,"sources":[],"review":False}
-                for key,text,state in db.execute("SELECT id,text,state FROM grocery_manual WHERE week=? ORDER BY rowid",(week,))]
-        return {"week":week,"items":generated+manual,"warnings":warnings}
+        manual=[{"id":key,"text":text,"state":state,"manual":True,"sources":[{"title":title}] if title else [],"review":bool(review)}
+                for key,text,state,title,review in db.execute(
+                    "SELECT g.id,g.text,g.state,m.title,m.review FROM grocery_manual g LEFT JOIN grocery_manual_meta m ON g.id=m.id WHERE g.week=? ORDER BY g.rowid",(week,))]
+        items=generated+manual
+        matches={key:(product,text,qty) for key,product,text,qty in db.execute("SELECT ingredient,product,text,quantity FROM walmart_matches")}
+        for item in items:
+            query=walmart_query(item["text"])
+            item["walmartQuery"]=query
+            match=matches.get(ingredient_key(query))
+            if match:
+                product,text,qty=match
+                item["walmartMatch"]={"product":product,"quantity":qty if text==item["text"] else 1,"quantityChanged":text!=item["text"]}
+        return {"week":week,"items":items,"warnings":warnings}
 
     def grocery(self,value):
         first=day(value)
@@ -328,9 +370,65 @@ class MealStore:
                 if db.execute("SELECT COUNT(*) FROM grocery_manual WHERE week=?",(week,)).fetchone()[0]>=100:
                     raise ValueError("Limit: 100 manual items per week.")
                 db.execute("INSERT INTO grocery_manual VALUES (?,?,?,?)",(uuid.uuid4().hex,week,text,"needed"))
+            elif action=="add_many":
+                texts=data.get("items")
+                if not isinstance(texts,list) or not 1<=len(texts)<=100 or any(
+                    not isinstance(t,str) or not 1<=len(t.strip())<=300 or "\r" in t or "\n" in t for t in texts):
+                    raise ValueError("Enter 1–100 grocery items, one per line (300 characters each).")
+                if db.execute("SELECT COUNT(*) FROM grocery_manual WHERE week=?",(week,)).fetchone()[0]+len(texts)>100:
+                    raise ValueError("Limit: 100 manual items per week. Remove some items first.")
+                rows=[(uuid.uuid4().hex,week,t.strip(),"needed") for t in texts]
+                db.executemany("INSERT INTO grocery_manual VALUES (?,?,?,?)",rows)
+                return {**self._grocery(db,first),"addedIds":[r[0] for r in rows]}
+            elif action=="add_recipe":
+                recipe_id=data.get("recipeId")
+                indices=data.get("indices")
+                servings=data.get("servings")
+                if not isinstance(recipe_id,str) or not isinstance(indices,list) or not 1<=len(indices)<=100 or any(type(i) is not int for i in indices) or len(set(indices))!=len(indices):
+                    raise ValueError("Select recipe ingredients to add.")
+                if servings is not None and (type(servings) is not int or not 1<=servings<=1000):
+                    raise ValueError("Servings must be from 1 to 1000, or blank.")
+                row=db.execute("SELECT body FROM recipes WHERE id=?",(recipe_id,)).fetchone()
+                if not row:
+                    raise ValueError("Recipe not found.")
+                recipe=json.loads(row[0])
+                ingredients=recipe.get("ingredients",[])
+                if any(i<0 or i>=len(ingredients) for i in indices):
+                    raise ValueError("Recipe ingredients changed. Refresh the recipe.")
+                if db.execute("SELECT COUNT(*) FROM grocery_manual WHERE week=?",(week,)).fetchone()[0]+len(indices)>100:
+                    raise ValueError("Limit: 100 manual items per week. Remove some items first.")
+                scaled=cooking_ingredients({"recipe":recipe,"servings":servings})
+                for i in indices:
+                    new_id=uuid.uuid4().hex
+                    db.execute("INSERT INTO grocery_manual VALUES (?,?,?,?)",(new_id,week,scaled[i],"needed"))
+                    db.execute("INSERT INTO grocery_manual_meta VALUES (?,?,?)",(new_id,recipe["title"],int(parse_ingredient(ingredients[i]) is None)))
+            elif action=="walmart":
+                selected=data.get("products")
+                if not isinstance(selected,list) or not 1<=len(selected)<=100:
+                    raise ValueError("Select 1–100 groceries to transfer.")
+                needed={x["id"]:x for x in self._grocery(db,first)["items"] if x["state"]=="needed"}
+                seen=set()
+                products={}
+                for selection in selected:
+                    if not isinstance(selection,dict) or not isinstance(selection.get("id"),str) or selection["id"] not in needed or selection["id"] in seen:
+                        raise ValueError("Grocery list changed. Reopen the Walmart review.")
+                    seen.add(selection["id"])
+                    qty=selection.get("quantity")
+                    if type(qty) is not int or not 1<=qty<=99:
+                        raise ValueError("Choose 1–99 packages for each selected item.")
+                    product=walmart_product_id(selection.get("product"))
+                    item=needed[selection["id"]]
+                    products[product]=products.get(product,0)+qty
+                    if products[product]>99:
+                        raise ValueError("Limit: 99 packages per Walmart product.")
+                    if selection.get("remember") is True:
+                        db.execute("INSERT INTO walmart_matches VALUES (?,?,?,?) ON CONFLICT(ingredient) DO UPDATE SET product=excluded.product,text=excluded.text,quantity=excluded.quantity",
+                                   (ingredient_key(walmart_query(item["text"])),product,item["text"],qty))
+                return {"url":walmart_cart_url(products),"products":len(products),"packages":sum(products.values())}
             elif action=="delete" and isinstance(key,str):
                 if db.execute("DELETE FROM grocery_manual WHERE week=? AND id=?",(week,key)).rowcount!=1:
                     raise ValueError("Only manual items can be deleted. Use pantry for generated items.")
+                db.execute("DELETE FROM grocery_manual_meta WHERE id=?",(key,))
             elif action=="state" and isinstance(key,str):
                 state=data.get("state")
                 if state not in STATES:

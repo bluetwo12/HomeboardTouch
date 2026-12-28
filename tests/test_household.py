@@ -128,6 +128,61 @@ class HouseholdHTTP(unittest.TestCase):
         self.assertEqual(json.loads(self.request("GET","/api/calendar",headers=second)[2])["events"],[])
         self.assertEqual(json.loads(self.request("GET","/api/groceries?week="+week,headers=second)[2])["items"],[])
 
+    def test_grocery_photo_scan_and_save(self):
+        import time
+        photo=io.BytesIO()
+        Image.new("RGB",(80,80),"white").save(photo,"PNG")
+        data=photo.getvalue()
+        self.assertEqual(self.request("POST","/api/groceries/scan",data,{"Content-Type":"image/png"})[0],401)
+        headers=self.login()
+        image_headers={**headers,"Content-Type":"image/png"}
+        self.assertEqual(self.request("POST","/api/groceries/scan",data,{k:v for k,v in image_headers.items() if k!="X-CSRF-Token"})[0],403)
+        self.app.VIDEO.config={"ollama_url":"http://localhost:11434","model":"vision"}
+        self.assertTrue(json.loads(self.request("GET","/api/groceries",headers=headers)[2])["aiEnabled"])
+        draft={"items":["Milk","Eggs"],"notes":"Check quantity."}
+        with patch("recipe_video.extract_grocery_photo",return_value=draft):
+            code,_,body=self.request("POST","/api/groceries/scan",data,image_headers)
+            self.assertEqual(code,202,body)
+            path="/api/groceries/job?id="+json.loads(body)["id"]
+            for _ in range(50):
+                job=json.loads(self.request("GET",path,headers=headers)[2])
+                if job["state"]=="done": break
+                time.sleep(.01)
+        self.assertEqual(job["grocery"],draft)
+        grocery=json.loads(self.request("GET","/api/groceries",headers=headers)[2])
+        self.assertEqual(grocery["items"],[])
+        code,_,body=self.request("POST","/api/groceries",{"week":grocery["week"],"action":"add_many","items":["Milk","12 eggs"]},headers)
+        self.assertEqual(code,200,body)
+        result=json.loads(body)
+        self.assertEqual(len(result["addedIds"]),2)
+        self.assertEqual({x["text"] for x in result["items"]},{"Milk","12 eggs"})
+
+    def test_recipe_photo_scan_private_draft(self):
+        import time
+        photo=io.BytesIO()
+        Image.new("RGB",(80,80),"white").save(photo,"PNG")
+        data=photo.getvalue()
+        self.assertEqual(self.request("POST","/api/recipes/scan",data,{"Content-Type":"image/png"})[0],401)
+        headers=self.login()
+        image_headers={**headers,"Content-Type":"image/png"}
+        self.assertEqual(self.request("POST","/api/recipes/scan",data,{k:v for k,v in image_headers.items() if k!="X-CSRF-Token"})[0],403)
+        self.app.VIDEO.config={"ollama_url":"http://localhost:11434","model":"vision"}
+        draft={"title":"","ingredients":["2 eggs"],"steps":[]}
+        with patch("recipe_video.extract",return_value=draft) as extract:
+            code,_,body=self.request("POST","/api/recipes/scan",data,image_headers)
+            self.assertEqual(code,202,body)
+            path="/api/recipes/job?id="+json.loads(body)["id"]
+            for _ in range(50):
+                job=json.loads(self.request("GET",path,headers=headers)[2])
+                if job["state"]=="done": break
+                time.sleep(.01)
+            self.assertEqual(extract.call_args.kwargs["image"],data)
+        self.assertEqual(job["recipe"],draft)
+        self.assertEqual(json.loads(self.request("GET","/api/recipes",headers=headers)[2])["recipes"],[])
+        self.assertFalse(list(self.root.glob("recipe-photos/*.jpg")))
+        self.assertEqual(self.request("POST","/api/recipes/save",{"recipe":draft},headers)[0],400)
+        self.assertEqual(self.request("POST","/api/recipes/save",{"recipe":{**draft,"title":"Eggs"}},headers)[0],200)
+
     def test_recipes_private_crud(self):
         self.assertEqual(self.request("GET","/api/recipes")[0],401)
         headers=self.login()
@@ -161,6 +216,9 @@ class HouseholdHTTP(unittest.TestCase):
         values["weeks"] = 7
         self.assertEqual(self.request("POST", "/api/settings", values, headers)[0], 400)
         values["weeks"] = 2
+        values["calendar_view"] = "invalid"
+        self.assertEqual(self.request("POST", "/api/settings", values, headers)[0], 400)
+        values["calendar_view"] = "rolling"
         values["screensaver"]["enabled"] = True
         values["emoji_rules"] = [{"emoji":"📗", "keywords":["Book club"]}]
         values["fitbit"] = {"client_secret":"overwrite"}
@@ -169,10 +227,38 @@ class HouseholdHTTP(unittest.TestCase):
         self.assertEqual(self.request("POST", "/api/settings", values, headers)[0], 200)
         saved = json.loads((self.root/"config.json").read_text())
         self.assertEqual(saved["calendar"]["weeks"], 2)
+        self.assertEqual(saved["calendar"]["view_mode"], "rolling")
         self.assertEqual(saved["calendar"]["emoji_rules"], values["emoji_rules"])
         self.assertTrue(saved["display"]["screensaver"]["enabled"])
         self.assertEqual(saved["fitbit"]["client_secret"], "private-fixture")
         self.assertEqual(self.app.CONFIG["calendar"]["weeks"], 2)
+
+    def test_appearance_selection_and_legacy_compatibility(self):
+        headers = self.login()
+        for key in ("theme", "accent", "background_mode"):
+            self.app.CONFIG["display"].pop(key, None)
+        values = json.loads(self.request("GET", "/api/settings", headers=headers)[2])
+        original = values["appearance"]["background"]
+        self.assertEqual(values["appearance"]["theme"], "legacy")
+        self.assertEqual(values["appearance"]["background_mode"], "image")
+        values["appearance"].update(theme="warm", accent="violet", background_mode="plain")
+        self.assertEqual(self.request("POST", "/api/settings", values, headers)[0], 200)
+        saved = json.loads((self.root / "config.json").read_text())
+        self.assertEqual(saved["display"]["background"], original)
+        self.assertEqual(saved["display"]["background_mode"], "plain")
+        self.assertEqual(saved["display"]["theme"], "warm")
+        values["appearance"]["theme"] = "unsupported"
+        self.assertEqual(self.request("POST", "/api/settings", values, headers)[0], 400)
+        values["appearance"].update(theme="midnight", background_mode="image", background="https://external.example/image.jpg")
+        self.assertEqual(self.request("POST", "/api/settings", values, headers)[0], 400)
+        image = io.BytesIO()
+        Image.new("RGB", (50, 50), "blue").save(image, format="PNG")
+        status, _, body = self.request("POST", "/api/photos/upload", image.getvalue(), headers | {"Content-Type":"image/png"})
+        self.assertEqual(status, 201)
+        values["appearance"]["background"] = json.loads(body)["photo"]
+        self.assertEqual(self.request("POST", "/api/settings", values, headers)[0], 200)
+        self.assertEqual(json.loads(self.request("GET", "/api/config", headers=headers)[2])["background"], values["appearance"]["background"])
+        self.assertEqual(json.loads(self.request("GET", "/api/settings", headers=headers)[2])["appearance"], values["appearance"])
 
     def test_photo_upload_and_dedup(self):
         headers = self.login() | {"Content-Type":"image/png"}

@@ -66,3 +66,49 @@ is required. Back up appdata (including this database and recipe photos) before
 updating the development build. If the preferred calendar week start is changed,
 weekly list statuses and manual items still belong to their original week-start
 date, so switch to that date grouping again to access them.
+
+
+## Add groceries directly from a recipe
+
+Open a saved recipe and choose **Add ingredients to groceries**. Select the
+shopping week, servings and the ingredient lines you need. The server scales
+recognized quantities and marks unclear amounts for review. These are independent
+shopping items, not scheduled meals, and can be individually checked, marked as
+already owned or removed. They are deliberately separate from auto-generated meal
+plan ingredients: check the list to avoid buying the same recipe twice.
+
+## Shop Walmart
+
+Choose **Shop Walmart** on the grocery page. Only needed items are offered.
+For each selected ingredient, open Walmart search, choose the exact product and
+paste the product page URL or numeric US item ID. Set the number of retail
+packages (not recipe units). Remembered matches are stored locally for the
+household, and quantity changes require review. Select or deselect items as
+needed and choose **Prepare cart**, then **Open Walmart cart**. This opens
+a single Walmart AddToCart link containing the selected products and quantities
+(combining repeated product IDs). It does not mark groceries as bought.
+Walmart handles the account, store, product eligibility, prices and checkout;
+review the resulting cart before ordering. No Walmart credentials are collected,
+and no payment or order is performed by HomeboardTouch.
+
+Automatic live catalog matching is not included: Walmart's grocery catalog
+and recipe matching APIs require partner access. The AddToCart URL format is
+based on Walmart's public product snapshot documentation and published
+multi-item examples; live Walmart cart behavior must still be verified on the
+actual installation. If the link is unavailable, use the product searches.
+
+## Scan a shopping list
+
+Choose **Scan shopping list** in Groceries. Use the phone camera or select a JPEG,
+PNG or WebP image (25 MiB maximum). The configured local Ollama vision model
+(e.g. Qwen3-VL) reads the list, preserving visible quantities and brands and
+attempting to skip checked-off or crossed-out items. No Speaches server is needed
+for this feature. Review the editable draft and any uncertainty notes; the
+model may misread handwriting. Alternatively, paste or type one item per line,
+even without local AI configured.
+
+Choose **Add to grocery list** to save the reviewed items to the selected week,
+or **Add & shop Walmart** to save them and open product review with just the new
+items selected. The original image is held in memory, normalized without its
+metadata, sent to your configured Ollama server, and not stored in the photo
+library. Scanning shares the single AI import slot with recipe video extraction.

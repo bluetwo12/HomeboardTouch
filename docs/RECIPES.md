@@ -40,12 +40,12 @@ existing installations may need a manifest refresh/reinstall. Actual Android/iOS
 share registration depends on the browser and is not yet tested on a physical device.
 
 YouTube supports regular watch links, shortened links, Shorts and live-video
-links. Public Instagram post/Reel links and TikTok post/video links are also
-recognized. Share tracking parameters are removed. The importer:
+links. Public Facebook video/Reel/share links, Instagram post/Reel links and TikTok
+post/video links are also recognized. Share tracking parameters are removed. The importer:
 - Reads accessible public title/description metadata, or the official YouTube Data
   API when configured. It does not sign in to social platforms or bypass access
   restrictions. Social platform metadata may be blocked or incomplete.
-- Displays links found in the description. Select a recipe webpage to import its
+- Ranks likely recipe links above affiliate/shop links found in the description. Select a recipe webpage to import its
   structured ingredient and instruction data. Links are never fetched automatically.
 - Lets you edit the description and paste captions/transcripts, then use your
   already-configured local AI to extract an editable recipe.
@@ -110,6 +110,13 @@ On a phone or touch display choose **Import video or captions**:
 - Upload a permitted MP4, MOV or WebM file (100 MiB / five minutes maximum).
 - Or paste up to 20,000 characters of transcript/captions.
 - Videos are sampled at eight points; optional local ASR transcribes audio.
+  If Ollama explicitly rejects the context size, retry with fewer, evenly spaced
+  frames and retain the transcript. No server-wide context setting is changed.
+- Processing stages are shown as the job runs. The Whisper transcript is available
+  for reference in successful drafts and for editing/retrying as captions if
+  the recipe extraction fails. Service errors identify Whisper versus Ollama.
+- Ingredient-only or direction-only drafts are reviewable even without a title;
+  supply a real title before saving. Missing steps or quantities are not invented.
 - The AI produces a structured draft with uncertainty notes. Review it, add missing
   quantities/temperatures/steps and save when satisfied.
 
@@ -120,8 +127,19 @@ cleans its temporary directory. Reverse proxies must permit the upload limit.
 No cloud API keys or paid AI services are required by this design. Uploaded
 videos are not retained in the recipe library.
 
-Current limitations: sample frames can miss very brief text or actions; model
-output is not guaranteed accurate, particularly for speech without ASR. Direct
-social-video URL downloading, OCR-specific processing, automatic recipe image
-imports, advanced unit math, meal plans, and grocery lists are future features.
-Local model and live website behavior need testing on the actual deployment.
+## Scan a recipe photo
+
+Open Recipes → **Scan recipe photo** to take a photo or select an image. Printed
+recipe cards, screenshots, cookbook pages and handwritten recipe/ingredient
+lists are supported as input to your existing local Ollama vision model. Use a
+clear JPEG, PNG or WebP (25 MiB maximum). The original photo is processed in
+memory and normalized without metadata; it is not saved in the photo library.
+Review the editable draft and fill any missing title, quantities or directions.
+Use Groceries → **Scan shopping list** instead for an ordinary shopping list
+that should go directly to groceries or Walmart review.
+
+Current limitations: sample frames may miss brief text or actions; handwriting
+and model output are not guaranteed accurate. Direct third-party social video
+or caption retrieval, automatic recipe image downloads, multi-page photo import
+and HEIC conversion are not implemented. Local model and live site behavior
+need testing on the actual deployment.
