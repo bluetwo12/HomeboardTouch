@@ -49,6 +49,8 @@ with tempfile.TemporaryDirectory() as directory:
                 return 204,None
         return 404,{}
     server.GOOGLE.http=fake_google
+    server.import_link=lambda url,cfg:{"kind":"social","platform":"YouTube","source":"https://www.youtube.com/watch?v=AbCdEf01234","title":"Mock video recipe","author":"Test cook","description":"2 cups pasta. Cook.","links":["https://food.example/recipe"],"warning":""}
+    server.import_url=lambda url:{"title":"Linked pasta","ingredients":["2 cups pasta"],"steps":["Cook pasta."],"source":url}
     server.fetch_calendar=lambda:{"first":start.isoformat(),"weeks":server.CONFIG["calendar"]["weeks"],"errors":[],"events":[{"title":"Book Club","emoji":"📚","calendar":"Family","color":"#33b679","start":start.isoformat(),"end":end.isoformat(),"startDate":start.isoformat(),"endDate":end.isoformat(),"allDay":True}]+server.GOOGLE.events(start,start+timedelta(days=7*server.CONFIG["calendar"]["weeks"]))[0]}
     server.fetch_weather=lambda:{"current":{"temperature_2m":60,"apparent_temperature":60,"weather_code":0,"is_day":True},"daily":{"time":[start.isoformat()],"sunrise":[start.isoformat()+"T07:00"],"weather_code":[0],"temperature_2m_max":[65],"temperature_2m_min":[45]}}
     server.fetch_fitbit=lambda:{"steps":5000,"goal":10000}

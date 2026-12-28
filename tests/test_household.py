@@ -83,6 +83,21 @@ class HouseholdHTTP(unittest.TestCase):
         self.assertEqual(self.request("POST", "/api/settings", {}, JSON_HEADERS)[0], 401)
         self.assertEqual(self.request("POST", "/api/google/event", {}, JSON_HEADERS)[0], 401)
 
+    def test_share_target_and_link_auth(self):
+        from urllib.parse import urlencode, unquote
+        url="https://youtu.be/AbCdEf01234"
+        status, headers, _=self.request("GET","/share-recipe?"+urlencode({"text":"Watch "+url}))
+        self.assertEqual(status,302)
+        self.assertEqual(unquote(headers["Location"]),"/#recipe-import="+url)
+        self.assertEqual(self.request("POST","/api/recipes/link",{"url":url},JSON_HEADERS)[0],401)
+        headers=self.login()
+        with patch.object(self.app,"import_link",return_value={"kind":"social","source":url}) as mock:
+            status, _, body=self.request("POST","/api/recipes/link",{"url":url},headers)
+            self.assertEqual(status,200)
+            self.assertEqual(json.loads(body)["source"],url)
+            mock.assert_called_once()
+        self.assertEqual(self.request("POST","/api/recipes/transcript",{"transcript":"test","video_source":"https://bad.example"},headers)[0],400)
+
     def test_recipes_private_crud(self):
         self.assertEqual(self.request("GET","/api/recipes")[0],401)
         headers=self.login()

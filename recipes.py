@@ -45,9 +45,12 @@ def normalize(data):
     source = clean(data.get("source"), 2000)
     if source:
         validate_url(source)
+    video_source = clean(data.get("video_source"), 2000)
+    if video_source:
+        validate_url(video_source)
     result = {"title": title, "servings": servings, "ingredients": lines(data.get("ingredients", [])),
               "steps": lines(data.get("steps", [])), "category": clean(data.get("category"), 100),
-              "notes": clean(data.get("notes"), 4000), "source": source,
+              "notes": clean(data.get("notes"), 4000), "source": source, "video_source": video_source,
               "photo": photo, "favorite": data.get("favorite") is True,
               "duration": clean(data.get("duration"), 100)}
     if len(json.dumps(result).encode()) > 60000:

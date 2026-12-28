@@ -8,7 +8,7 @@ function goToLogin() {
   if (redirecting) return;
   redirecting = true;
   const kiosk = new URLSearchParams(location.search).get("kiosk");
-  location.replace("/login.html?" + new URLSearchParams({next: kiosk === "0" || kiosk === "1" ? "/?kiosk=" + kiosk : "/"}));
+  location.replace("/login.html?" + new URLSearchParams({next: kiosk === "0" || kiosk === "1" ? "/?kiosk=" + kiosk : "/"}) + (location.hash.startsWith("#recipe-import=") ? location.hash : ""));
 }
 
 async function requestJSON(url, options={}) {
@@ -51,7 +51,8 @@ async function initHousehold() {
   initGoogleEvents();
   initRecipes();
   refreshGoogleStatus().catch(console.warn);
-  selectView(new URLSearchParams(location.search).get("view") === "settings" ? "settings" : "calendar");
+  const view = new URLSearchParams(location.search).get("view");
+  selectView(location.hash.startsWith("#recipe-import=") || view === "recipes" ? "recipes" : view === "settings" ? "settings" : "calendar");
   return true;
 }
 

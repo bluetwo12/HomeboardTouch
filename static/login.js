@@ -1,6 +1,7 @@
 "use strict";
 const next = new URLSearchParams(location.search).get("next");
-const destination = ["/", "/?kiosk=1", "/?kiosk=0"].includes(next) ? next : "/";
+const shareHash = location.hash.startsWith("#recipe-import=") && location.hash.length <= 6500 ? location.hash : "";
+const destination = (["/", "/?kiosk=1", "/?kiosk=0"].includes(next) ? next : "/") + shareHash;
 const form = document.getElementById("login-form");
 const status = document.getElementById("login-status");
 const submit = document.getElementById("login-submit");

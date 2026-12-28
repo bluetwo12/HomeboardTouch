@@ -40,6 +40,7 @@ from photo_upload import store_photo
 from google_calendar import GoogleCalendar, GoogleError
 from recipes import RecipeStore, import_url
 from recipe_video import VideoJobs, MAX_VIDEO
+from recipe_links import first_url, import_link, platform
 
 ROOT = Path(__file__).parent
 STATIC = ROOT / "static"
@@ -715,7 +716,7 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         # self.path is unset when a request fails before it's parsed (e.g. a dropped connection).
         if not getattr(self, "path", "").startswith(("/api/spotify", "/api/sleep")):  # polled often; keep the log readable
-            if getattr(self, "path", "").startswith("/auth/"):
+            if getattr(self, "path", "").startswith(("/auth/", "/share-recipe")):
                 return  # OAuth callback query contains a temporary authorization code.
             super().log_message(fmt, *args)
 
@@ -788,6 +789,11 @@ class Handler(BaseHTTPRequestHandler):
         path, _, query = self.path.partition("?")
         params = dict(urllib.parse.parse_qsl(query))
         try:
+            if path == "/share-recipe":
+                # This public receiver never fetches URLs or changes household data.
+                # Login and an explicit import confirmation happen in the UI.
+                shared = first_url(params.get("url"), params.get("text"), params.get("title"))
+                return self.redirect("/#recipe-import=" + urllib.parse.quote(shared, safe=""))
             if path == "/api/session":
                 if self.client_address[0] == "127.0.0.1":
                     _kiosk_seen = time.time()  # login screen also keeps the local watchdog alive
@@ -944,12 +950,21 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send(200, {"ok": True})
                 if path == "/api/recipes/import":
                     return self.send(200, import_url(data.get("url")))
+                if path == "/api/recipes/link":
+                    return self.send(200, import_link(data.get("url"), CONFIG.get("recipe_import", {})))
                 if path == "/api/recipes/transcript":
                     transcript = data.get("transcript")
                     if not isinstance(transcript,str) or not 1 <= len(transcript.strip()) <= 20000:
                         raise ValueError("Enter a transcript of up to 20,000 characters.")
+                    source = data.get("video_source", "")
+                    if source:
+                        if not isinstance(source,str) or len(source)>2000:
+                            raise ValueError("Invalid video source.")
+                        name, source, _ = platform(source)
+                        if not name:
+                            raise ValueError("Use a supported social video URL.")
                     key = VIDEO.reserve()
-                    VIDEO.start(key, transcript=transcript)
+                    VIDEO.start(key, transcript=transcript, video_source=source)
                     return self.send(202, {"id":key})
                 return self.send(404, {"error": "Not found."})
             if path == "/api/photos/upload":

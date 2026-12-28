@@ -99,7 +99,7 @@
     <header class="view-header"><h1>Recipes</h1><button id="recipe-new" class="primary">+ Recipe</button></header>
     <p id="recipe-status" role="status"></p>
     <div id="recipe-tools" hidden>
-      <div class="recipe-actions"><button id="recipe-web" class="secondary">Import website</button><button id="recipe-video" class="secondary">Import video or captions</button></div>
+      <div class="recipe-actions"><button id="recipe-web" class="secondary">Import link</button><button id="recipe-video" class="secondary">Import video or captions</button></div>
       <div class="recipe-filters"><input id="recipe-search" type="search" placeholder="Search recipes or ingredients" aria-label="Search recipes"><select id="recipe-category" aria-label="Filter category"><option value="">All categories</option></select><label class="check-line"><input id="recipe-favorites" type="checkbox"> Favorites</label></div>
       <div id="recipe-list" class="recipe-grid"></div>
     </div>
@@ -152,6 +152,7 @@
     <label>Directions (one step per line)<textarea id="recipe-steps" rows="6"></textarea></label>
     <label>Notes<textarea id="recipe-notes" rows="3" maxlength="4000"></textarea></label>
     <label>Source website<input id="recipe-source" type="url"></label>
+    <label>Original video link<input id="recipe-video-source" type="url"></label>
     <label>Recipe photo<input type="file" id="recipe-photo" accept="image/jpeg,image/png,image/webp"></label>
     <img id="recipe-photo-preview" alt="Current recipe photo" hidden><button id="recipe-remove-photo" type="button" class="secondary" hidden>Remove photo</button>
     <label class="check-line"><input id="recipe-edit-favorite" type="checkbox"> Favorite</label>
@@ -162,7 +163,18 @@
 <dialog id="recipe-import" class="recipe-dialog">
   <h2 id="recipe-import-heading"></h2>
   <form id="recipe-import-form">
-    <div id="recipe-url-fields"><label>Recipe webpage URL<input id="recipe-url" type="url" placeholder="https://…"></label></div>
+    <div id="recipe-url-fields"><label>Recipe website or video link<input id="recipe-url" type="url" maxlength="2000" placeholder="https://…"></label><p>Supports recipe websites and public YouTube, Instagram and TikTok metadata when available.</p></div>
+    <div id="recipe-social-fields" hidden>
+      <h3 id="recipe-social-title"></h3>
+      <p id="recipe-social-author"></p>
+      <a id="recipe-social-original" target="_blank" rel="noopener noreferrer">Open original video</a>
+      <p id="recipe-social-warning" role="status"></p>
+      <div id="recipe-social-links" hidden><h3>Links in the description</h3><p>Select a recipe page to import. Other links may not contain recipes.</p><select id="recipe-linked-select" aria-label="Linked page"></select><button type="button" id="recipe-linked-import" class="secondary">Import selected page</button></div>
+      <label>Recipe description or transcript<textarea id="recipe-social-text" rows="8" maxlength="19000"></textarea></label>
+      <p>Paste missing captions or ingredients here. The app cannot download social media video or audio.</p>
+      <button type="button" id="recipe-social-manual" class="secondary">Enter recipe manually</button>
+      <button type="button" id="recipe-social-back" class="secondary">Change link</button>
+    </div>
     <div id="recipe-ai-fields"><p>Upload a short cooking video or paste its transcript/captions. Processing uses your configured local AI. Review the result before saving.</p><label>Video (MP4, MOV or WebM; up to 100 MiB / 5 minutes)<input id="recipe-video-file" type="file" accept="video/mp4,video/quicktime,video/webm"></label><label>Or paste transcript/captions<textarea id="recipe-transcript" rows="6" maxlength="20000"></textarea></label></div>
     <p id="recipe-import-status" role="status"></p>
     <div class="recipe-actions"><button type="button" id="recipe-import-cancel" class="secondary">Cancel</button><button type="submit" id="recipe-import-submit" class="primary">Extract recipe</button></div>

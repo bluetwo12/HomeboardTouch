@@ -38,6 +38,7 @@
     ]
   },
 
+  "recipe_import": { "youtube_api_key": "" },
   "recipe_ai": { "ollama_url": "", "model": "", "asr_url": "" },
 
   "weather": {
