@@ -1,0 +1,9 @@
+.git
+.venv
+__pycache__
+config.json
+tokens.json
+packages.json
+photos/
+data/
+*.log

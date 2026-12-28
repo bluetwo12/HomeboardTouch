@@ -18,6 +18,11 @@ const el = (tag, cls, text) => {
   return e;
 };
 const pad = (n) => String(n).padStart(2, "0");
+const localDate = (key) => {
+  const [y, m, d] = key.split("-").map(Number);
+  return new Date(y, m - 1, d);
+};
+const eventLabel = (ev) => [ev.emoji, ev.title].filter(Boolean).join(" ");
 const dateKey = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const fmtTime = (d) => cfg.clock_24h
   ? `${pad(d.getHours())}:${pad(d.getMinutes())}`
@@ -111,7 +116,7 @@ function renderCalendar() {
   const [y, m, d] = cal.first.split("-").map(Number);
   const first = new Date(y, m - 1, d);
   const todayKey = dateKey(new Date());
-  const events = cal.events.map((e) => ({ ...e, s: new Date(e.start), e: new Date(e.end) }));
+  const events = cal.events.map((e) => ({ ...e, s: e.startDate ? localDate(e.startDate) : new Date(e.start), e: e.endDate ? localDate(e.endDate) : new Date(e.end) }));
   const forecast = {};
   if (wx) wx.daily.time.forEach((t, i) => forecast[t] = i);
 
@@ -127,6 +132,7 @@ function renderCalendar() {
     const labelMonth = (i === 0 || day.getDate() === 1) && key !== todayKey;
     const num = el("div", "num" + (labelMonth ? " month" : ""));
     num.append(el("span", null, labelMonth ? MONTHS[day.getMonth()] : day.getDate()));
+    num.append(el("span", "mobile-day", day.toLocaleDateString(undefined, {weekday:"short", month:"short", day:"numeric"})));
     cell.append(num);
 
     const w = el("div", "wx");
@@ -144,21 +150,102 @@ function renderCalendar() {
       if (isBar ? (ev.s < next && ev.e > day) : (ev.s >= day && ev.s < next)) (isBar ? bars : timed).push(ev);
     }
     for (const ev of bars) {
-      const b = el("div", "bar" + (ev.s < day ? " cont" : ""), ev.title);
+      const b = eventButton(ev, "bar" + (ev.s < day ? " cont" : ""));
+      b.textContent = eventLabel(ev);
       b.style.background = ev.color;
       list.append(b);
     }
     for (const ev of timed) {
-      const t = el("div", "timed");
+      const t = eventButton(ev, "timed");
       const dot = el("span", "dot");
       dot.style.background = ev.color;
-      t.append(dot, el("span", "time", fmtTime(ev.s)), ev.title);
+      t.append(dot, el("span", "time", fmtTime(ev.s)), eventLabel(ev));
       list.append(t);
     }
     cell.append(list);
     cells.push(cell);
   }
   $("grid").replaceChildren(...cells);
+}
+
+// Calendar feeds remain read-only; details work with touch, mouse and keyboard.
+function eventButton(ev, cls) {
+  const button = el("button", "event-button " + cls);
+  button.type = "button";
+  button.setAttribute("aria-label", eventLabel(ev));
+  button.addEventListener("click", () => {
+    $("event-title").textContent = eventLabel(ev);
+    $("event-calendar").textContent = ev.calendar || "";
+    const end = ev.allDay ? new Date(ev.e.getFullYear(), ev.e.getMonth(), ev.e.getDate() - 1) : ev.e;
+    const format = (d) => ev.allDay ? d.toLocaleDateString() : d.toLocaleString();
+    $("event-when").textContent = format(ev.s) + (ev.allDay ? " (all day)" : "") +
+      (end > ev.s ? " – " + format(end) : "");
+    $("event-dialog").showModal();
+  });
+  return button;
+}
+
+// ---------- photo frame ----------
+let idleTimer, photoTimer, frameSession = 0, photoIndex = 0, photos = [];
+const frame = $("photo-frame");
+function frameClock() {
+  const now = new Date();
+  $("frame-clock").textContent = now.toLocaleTimeString(undefined, {
+    hour: "numeric", minute: "2-digit", hour12: !cfg.clock_24h
+  });
+  $("frame-date").textContent = now.toLocaleDateString(undefined, {
+    weekday: "long", month: "long", day: "numeric"
+  });
+}
+function nextPhoto() {
+  if (frame.hidden) return;
+  const url = photos.length ? photos[photoIndex++ % photos.length] : cfg.background;
+  if (url) $("frame-photo").src = url;
+  else $("frame-photo").removeAttribute("src");
+}
+$("frame-photo").addEventListener("error", () => $("frame-photo").removeAttribute("src"));
+async function startFrame() {
+  if (!cfg.screensaver?.enabled || asleep || !frame.hidden) return;
+  if ($("event-dialog").open) { resetIdle(); return; }
+  const session = ++frameSession;
+  frame.hidden = false;
+  frameClock();
+  photos = [];
+  nextPhoto();
+  try {
+    const { data } = await getJSON("photos", "/api/photos");
+    if (session !== frameSession || frame.hidden) return;
+    photos = data.photos || [];
+    photoIndex = 0;
+    nextPhoto();
+  } catch (e) { console.warn(e); }
+  if (session !== frameSession || frame.hidden) return;
+  photoTimer = setInterval(nextPhoto, Math.max(5, Number(cfg.screensaver.photo_seconds) || 20) * 1000);
+}
+function stopFrame() {
+  frameSession++;
+  frame.hidden = true;
+  clearInterval(photoTimer);
+  resetIdle();
+}
+function resetIdle() {
+  clearTimeout(idleTimer);
+  if (IS_KIOSK && cfg.screensaver?.enabled && frame.hidden && !asleep) {
+    idleTimer = setTimeout(startFrame, Math.max(10, Number(cfg.screensaver.idle_seconds) || 120) * 1000);
+  }
+}
+function setupFrame() {
+  if (!cfg.screensaver?.enabled) return;
+  $("frame-open").hidden = false;
+  $("frame-open").addEventListener("click", startFrame);
+  frame.addEventListener("click", stopFrame);
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !frame.hidden) stopFrame();
+  });
+  for (const event of ["pointerdown", "pointermove", "keydown", "touchstart"])
+    document.addEventListener(event, resetIdle, { passive: true });
+  setInterval(frameClock, 1000);
+  resetIdle();
 }
 
 // ---------- fitbit ----------
@@ -251,7 +338,8 @@ async function loadPackages() {
 
 // Only the wall display itself (its kiosk opens http://localhost:8080) follows the
 // schedule; the board stays visible when opened from another device.
-const IS_KIOSK = ["localhost", "127.0.0.1"].includes(location.hostname);
+const kioskParam = new URLSearchParams(location.search).get("kiosk");
+const IS_KIOSK = kioskParam === "1" || (kioskParam !== "0" && ["localhost", "127.0.0.1"].includes(location.hostname));
 if (IS_KIOSK) document.body.classList.add("kiosk");
 
 let asleep = false;
@@ -262,6 +350,8 @@ async function loadSleep() {
     if (data.asleep === asleep) return;
     asleep = data.asleep;
     $("sleep").hidden = !asleep;
+    if (asleep) stopFrame();
+    else resetIdle();
     if (!asleep) { loadCalendar(true); loadWeather(true); loadFitbit(); loadSpotify(); loadPackages(); }
   } catch (e) { console.warn(e); }
 }
@@ -277,6 +367,7 @@ const whenAwake = (fn) => () => { if (!asleep) fn(); };
     if (cfg.background_dim != null) $("bg").style.setProperty("--dim", cfg.background_dim);
   } catch (e) { console.warn(e); }
 
+  setupFrame();
   tick();
   setInterval(tick, 1000);
   loadCalendar(); setInterval(loadCalendar, 5 * 60000);

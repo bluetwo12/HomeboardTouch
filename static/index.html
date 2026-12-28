@@ -19,6 +19,7 @@
   </section>
 
   <aside id="side">
+    <button id="frame-open" class="touch-button" hidden>Photo frame</button>
     <div id="clock">--:--</div>
     <div id="date"></div>
 
@@ -62,6 +63,20 @@
     </div>
   </aside>
 </main>
+<dialog id="event-dialog" aria-labelledby="event-title">
+  <h2 id="event-title"></h2>
+  <p id="event-calendar"></p>
+  <p id="event-when"></p>
+  <form method="dialog"><button class="touch-button">Close</button></form>
+</dialog>
+<button id="photo-frame" hidden aria-label="Exit photo frame">
+  <img id="frame-photo" alt="">
+  <span class="frame-overlay">
+    <span id="frame-clock"></span>
+    <span id="frame-date"></span>
+  </span>
+  <span class="frame-hint">Touch to return</span>
+</button>
 <div id="sleep" hidden></div>
 <script src="app.js"></script>
 </body>

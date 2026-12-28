@@ -10,6 +10,7 @@ import email.utils
 import imaplib
 import json
 import mimetypes
+import os
 import re
 import secrets
 import ssl
@@ -29,10 +30,14 @@ import certifi
 import icalendar
 import recurring_ical_events
 
+from homeboard_features import PHOTO_TYPES, event_emoji, photo_file, photo_urls
+
 ROOT = Path(__file__).parent
 STATIC = ROOT / "static"
-CONFIG = json.loads((ROOT / "config.json").read_text(encoding="utf-8-sig"))  # -sig: tolerate Notepad's BOM
-TOKENS_FILE = ROOT / "tokens.json"
+DATA_DIR = Path(os.environ.get("HOMEBOARD_DATA_DIR", str(ROOT))).resolve()
+CONFIG = json.loads((DATA_DIR / "config.json").read_text(encoding="utf-8-sig"))  # -sig: tolerate Notepad's BOM
+TOKENS_FILE = DATA_DIR / "tokens.json"
+PHOTOS_DIR = DATA_DIR / "photos"
 PORT = CONFIG.get("port", 8080)
 REDIRECT = "http://127.0.0.1:{port}/auth/{svc}/callback"
 SSL = ssl.create_default_context(cafile=certifi.where())  # OS cert stores can carry stale roots
@@ -123,8 +128,12 @@ def fetch_calendar():
                     end = start + ev["DURATION"].dt
                 else:
                     end = start + (timedelta(days=1) if all_day else timedelta(0))
+                title = str(ev.get("SUMMARY", "(no title)"))
                 events.append({
-                    "title": str(ev.get("SUMMARY", "(no title)")),
+                    "title": title,
+                    "calendar": feed.get("name", ""),
+                    "emoji": event_emoji(title, cfg.get("emoji_rules", [])),
+                    **({"startDate": start.date().isoformat(), "endDate": end.date().isoformat()} if all_day else {}),
                     "start": start.isoformat(),
                     "end": end.isoformat(),
                     "allDay": all_day,
@@ -253,7 +262,7 @@ SPOTIFY_ACTIONS = {
 
 # ---------- packages (tracking numbers from Gmail) ----------
 
-PACKAGES_FILE = ROOT / "packages.json"
+PACKAGES_FILE = DATA_DIR / "packages.json"
 CARRIER_LINKS = {
     "UPS": "https://www.ups.com/track?tracknum={}",
     "USPS": "https://tools.usps.com/go/TrackConfirmAction?tLabels={}",
@@ -711,6 +720,16 @@ class Handler(BaseHTTPRequestHandler):
                 # on wake if it was started while the display was off.
                 age = None if _kiosk_seen is None else int(time.time() - _kiosk_seen)
                 return self.send(200, {"seconds_since_seen": age, "asleep": is_asleep()})
+            if path == "/api/photos" or path.startswith("/api/photos/"):
+                if not CONFIG.get("display", {}).get("screensaver", {}).get("enabled"):
+                    return self.send(404, {"error": "screensaver disabled"})
+                if path == "/api/photos":
+                    return self.send(200, {"photos": photo_urls(PHOTOS_DIR)})
+                name = urllib.parse.unquote(path.removeprefix("/api/photos/"))
+                file = photo_file(PHOTOS_DIR, name)
+                if file is None:
+                    return self.send(404, {"error": "not found"})
+                return self.send(200, file.read_bytes(), PHOTO_TYPES[file.suffix.lower()])
             if path == "/api/config":
                 return self.send(200, CONFIG.get("display", {}))
             if path == "/api/calendar":

@@ -391,3 +391,11 @@ Untested. If `ps -e | grep -E 'labwc|wayfire|Xorg'` shows `Xorg` instead of `lab
 - **Update times:** the clock updates every second, Spotify every 10 seconds, the calendar every 10 minutes, steps about every 5 minutes, and weather and package deliveries every 15 minutes.
 - **Your network:** any device on your network can open the board, including the Spotify play/pause buttons. Only run it on a trusted home network.
 - **Calendar errors:** if a feed fails to load, the rest of the board still loads. The failure is logged in the browser console.
+
+## HomeboardTouch development fork
+
+The development branch adds Docker-ready persistent data, touch-accessible
+calendar event details, configurable event emojis, and an optional local photo
+screensaver with clock. See [Unraid deployment](docs/UNRAID.md) and the
+[development roadmap](docs/ROADMAP.md). The original installation above remains
+supported; the existing `config.json` is compatible and new features are optional.
