@@ -33,7 +33,7 @@ import certifi
 import icalendar
 import recurring_ical_events
 
-from homeboard_features import MAX_PHOTO_BYTES, PHOTO_TYPES, event_emoji, photo_file, photo_urls, calendar_window
+from homeboard_features import MAX_PHOTO_BYTES, PHOTO_TYPES, event_emoji, photo_file, photo_urls, calendar_window, parse_calendar_month, deduplicate_calendar_events
 from household_auth import COOKIE, SESSION_SECONDS, HouseholdAuth, write_private_json
 from household_settings import preferences, update_preferences
 from photo_upload import store_photo
@@ -42,6 +42,9 @@ from recipes import RecipeStore, import_url
 from recipe_video import VideoJobs, MAX_VIDEO
 from recipe_links import first_url, import_link, platform
 from meal_planning import MealStore, day
+from family import FamilyStore
+from recipe_video import local_post
+import uuid
 
 ROOT = Path(__file__).parent
 STATIC = ROOT / "static"
@@ -52,6 +55,8 @@ TOKENS_FILE = DATA_DIR / "tokens.json"
 PHOTOS_DIR = DATA_DIR / "photos"
 RECIPES = RecipeStore(DATA_DIR)
 MEALS = MealStore(RECIPES)
+FAMILY = FamilyStore(DATA_DIR)
+_voice_slot = threading.BoundedSemaphore(1)
 VIDEO = VideoJobs(CONFIG.get("recipe_ai", {}))
 PORT = CONFIG.get("port", 8080)
 REDIRECT = "http://127.0.0.1:{port}/auth/{svc}/callback"
@@ -126,10 +131,16 @@ def to_local(v):
     return datetime(v.year, v.month, v.day).astimezone(), True
 
 
-def fetch_calendar():
+def invalidate_calendar():
+    for key in list(_cache):
+        if key == "cal" or key.startswith("cal:"):
+            _cache.pop(key, None)
+
+
+def fetch_calendar(selected_month=None):
     cfg = CONFIG["calendar"]
     today = date.today()
-    first, weeks, month, last = calendar_window(today, cfg)
+    first, weeks, month, last = calendar_window(today, cfg, selected_month)
     events, errors = [], []
     for feed in cfg["feeds"]:
         url = feed["url"].replace("webcal://", "https://", 1)
@@ -168,6 +179,8 @@ def fetch_calendar():
             errors.extend(google_errors)
         except GoogleError as e:
             errors.append(str(e))
+    if cfg.get("deduplicate",True):
+        events = deduplicate_calendar_events(events)
     events.sort(key=lambda e: (e["start"], e["title"]))
     return {"first": first.isoformat(), "weeks": weeks, "month": month.isoformat() if month else None,
             "as_of": today.isoformat(), "event_end": last.isoformat(), "events": events, "errors": errors}
@@ -817,7 +830,7 @@ class Handler(BaseHTTPRequestHandler):
                 if path == "/auth/google/calendar/callback":
                     try:
                         GOOGLE.callback(params, AUTH.digest(self.session_token()))
-                        _cache.pop("cal", None)
+                        invalidate_calendar()
                         return self.redirect("/?view=settings&kiosk=0&google=connected")
                     except GoogleError:
                         return self.redirect("/?view=settings&kiosk=0&google=failed")
@@ -875,13 +888,25 @@ class Handler(BaseHTTPRequestHandler):
                 if file is None:
                     return self.send(404, {"error": "not found"})
                 return self.send(200, file.read_bytes(), PHOTO_TYPES[file.suffix.lower()])
+            if path == "/api/family":
+                if not self.signed_in():
+                    return self.send(403, {"error":"Enable household sign-in for family tools."})
+                return self.send(200, FAMILY.get())
             if path == "/api/config":
                 return self.send(200, CONFIG.get("display", {}))
             if path == "/api/calendar":
-                hit = _cache.get("cal")
-                if hit and hit[1].get("as_of") not in (None, date.today().isoformat()):
-                    _cache.pop("cal", None)
-                base = cached("cal", CONFIG["calendar"].get("refresh_minutes", 10) * 60, fetch_calendar)
+                today = date.today()
+                selected = parse_calendar_month(params["month"], today) if "month" in params else None
+                key = "cal:" + selected.isoformat() if selected else "cal"
+                hit = _cache.get(key)
+                if hit and hit[1].get("as_of") not in (None, today.isoformat()):
+                    _cache.pop(key, None)
+                # Discard old explicit windows at the date rollover to keep the cache bounded.
+                for old_key, old_hit in list(_cache.items()):
+                    if old_key.startswith("cal:") and old_hit[1].get("as_of") != today.isoformat():
+                        _cache.pop(old_key, None)
+                loader = (lambda: fetch_calendar(selected)) if selected else fetch_calendar
+                base = cached(key, CONFIG["calendar"].get("refresh_minutes", 10) * 60, loader)
                 if self.signed_in():
                     first = day(base["first"])
                     end = day(base["event_end"]) if base.get("event_end") else first+timedelta(days=base["weeks"]*7)
@@ -891,8 +916,12 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/weather":
                 return self.send(200, cached("wx", 15 * 60, fetch_weather))
             if path == "/api/fitbit":
+                if CONFIG.get("display", {}).get("show_steps") is False:
+                    return self.send(200, {"disabled": True})
                 return self.send(200, cached("fitbit", 5 * 60, fetch_fitbit))
             if path == "/api/spotify":
+                if CONFIG.get("display", {}).get("show_spotify") is False:
+                    return self.send(200, {"disabled": True})
                 return self.send(200, fetch_spotify())
             if path == "/api/packages":
                 return self.send(200, packages_view())
@@ -934,6 +963,37 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send(403, {"error": "Household sign-in is disabled."})
                 AUTH.revoke(self.session_token())
                 return self.send(200, {"ok": True}, headers={"Set-Cookie": self.session_cookie()})
+            if path == "/api/family":
+                if not self.signed_in():
+                    return self.send(403, {"error":"Enable household sign-in for family tools."})
+                return self.send(200,FAMILY.mutate(self.read_json()))
+            if path == "/api/voice":
+                if not self.signed_in() or self.headers.get("X-Homeboard-Request")!="1":
+                    return self.send(403, {"error":"Sign in to use voice commands."})
+                asr=CONFIG.get("recipe_ai",{}).get("asr_url")
+                if not asr:
+                    raise ValueError("Configure the local Speaches transcription URL first.")
+                length=int(self.headers.get("Content-Length",0))
+                kind=self.headers.get_content_type()
+                formats={"audio/webm":"webm","audio/ogg":"ogg","audio/mp4":"m4a","audio/wav":"wav"}
+                if kind not in formats or not 0<length<=2*1024*1024:
+                    raise ValueError("Record a short audio clip (up to 2 MiB).")
+                if not _voice_slot.acquire(blocking=False):
+                    return self.send(429,{"error":"Voice transcription is busy. Try again."})
+                try:
+                    self.connection.settimeout(15)
+                    audio=self.rfile.read(length)
+                    boundary=uuid.uuid4().hex
+                    extension=formats[kind]
+                    body=(f'--{boundary}\r\nContent-Disposition: form-data; name="model"\r\n\r\nwhisper-1\r\n'
+                          f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="voice.{extension}"\r\n'
+                          f'Content-Type: {kind}\r\n\r\n').encode()+audio+f'\r\n--{boundary}--\r\n'.encode()
+                    result=local_post(asr,body,"multipart/form-data; boundary="+boundary,timeout=90)
+                    if not isinstance(result,dict) or not isinstance(result.get("text"),str):
+                        raise ValueError("No readable speech was returned.")
+                    return self.send(200,{"text":result["text"][:1000]})
+                finally:
+                    _voice_slot.release()
             if path.startswith("/api/google/"):
                 if not self.auth_enabled():
                     return self.send(403, {"error":"Enable household sign-in to use Google Calendar."})
@@ -958,7 +1018,7 @@ class Handler(BaseHTTPRequestHandler):
                                   data.get("fields"),delete=action=="delete")
                 else:
                     return self.send(404, {"error":"Not found."})
-                _cache.pop("cal", None)
+                invalidate_calendar()
                 return self.send(200, {"ok":True})
             if path.startswith("/api/meals/") or path in ("/api/groceries", "/api/groceries/scan"):
                 if not self.signed_in():
@@ -1024,7 +1084,7 @@ class Handler(BaseHTTPRequestHandler):
                     updated = update_preferences(CONFIG, data, photo_urls(PHOTOS_DIR))
                     write_private_json(DATA_DIR / "config.json", updated)
                     CONFIG.update(updated)
-                    _cache.pop("cal", None)
+                    invalidate_calendar()
                     return self.send(200, preferences(CONFIG))
             return self.legacy_post()
         except GoogleError as e:
@@ -1110,6 +1170,8 @@ class Handler(BaseHTTPRequestHandler):
     def legacy_post(self):
         parts = self.path.strip("/").split("/")
         if len(parts) == 3 and parts[:2] == ["api", "spotify"] and parts[2] in SPOTIFY_ACTIONS:
+            if CONFIG.get("display", {}).get("show_spotify") is False:
+                return self.send(403, {"error":"Spotify is disabled in display settings."})
             method, ep = SPOTIFY_ACTIONS[parts[2]]
             status, data = api("spotify", f"https://api.spotify.com/v1/me/player/{ep}", method)
             return self.send(200 if status < 300 else status, data or {"ok": True})

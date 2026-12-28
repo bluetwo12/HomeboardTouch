@@ -11,6 +11,7 @@ with tempfile.TemporaryDirectory() as directory:
     config["calendar"]["feeds"]=[]
     config["recipe_ai"]={"ollama_url":"http://127.0.0.1:1","model":"fixture-vision"}
     config["auth"]={"enabled":True,"secure_cookie":True}
+    config["display"]["calendar_return_minutes"]=1
     config["display"]["screensaver"]={"enabled":False,"idle_seconds":10,"photo_seconds":5}
     config["google_calendar"].update(client_id="mock-client",client_secret="mock-secret")
     (data/"config.json").write_text(json.dumps(config))
@@ -57,9 +58,9 @@ with tempfile.TemporaryDirectory() as directory:
     server.GOOGLE.http=fake_google
     server.import_link=lambda url,cfg:{"kind":"social","platform":"YouTube","source":"https://www.youtube.com/watch?v=AbCdEf01234","title":"Mock video recipe","author":"Test cook","description":"2 cups pasta. Cook.","links":["https://food.example/recipe"],"warning":""}
     server.import_url=lambda url:{"title":"Linked pasta","ingredients":["2 cups pasta"],"steps":["Cook pasta."],"source":url}
-    def fixture_calendar():
-        first,weeks,month,last=server.calendar_window(date.today(),server.CONFIG["calendar"])
-        return {"first":first.isoformat(),"weeks":weeks,"month":month.isoformat() if month else None,"event_end":last.isoformat(),"errors":[],"events":[{"title":"Book Club","emoji":"📚","calendar":"Family","color":"#33b679","start":start.isoformat(),"end":end.isoformat(),"startDate":start.isoformat(),"endDate":end.isoformat(),"allDay":True}]+server.GOOGLE.events(first,last)[0]}
+    def fixture_calendar(selected_month=None):
+        first,weeks,month,last=server.calendar_window(date.today(),server.CONFIG["calendar"],selected_month)
+        return {"first":first.isoformat(),"weeks":weeks,"month":month.isoformat() if month else None,"event_end":last.isoformat(),"as_of":date.today().isoformat(),"errors":[],"events":([{"title":"Book Club","emoji":"📚","calendar":"Family","color":"#33b679","start":start.isoformat(),"end":end.isoformat(),"startDate":start.isoformat(),"endDate":end.isoformat(),"allDay":True}] if first <= start < last else [])+server.GOOGLE.events(first,last)[0]}
     server.fetch_calendar=fixture_calendar
     server.fetch_weather=lambda:{"current":{"temperature_2m":60,"apparent_temperature":60,"weather_code":0,"is_day":True},"daily":{"time":[start.isoformat()],"sunrise":[start.isoformat()+"T07:00"],"weather_code":[0],"temperature_2m_max":[65],"temperature_2m_min":[45]}}
     server.fetch_fitbit=lambda:{"steps":5000,"goal":10000}

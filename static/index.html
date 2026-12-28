@@ -13,9 +13,12 @@
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="household.css">
+<link rel="stylesheet" href="weather.css">
+<link rel="stylesheet" href="weather-background.css">
+<link rel="stylesheet" href="family.css">
 </head>
 <body>
-<div id="bg"></div>
+<div id="bg"><div id="weather-background" class="weather-backdrop" aria-hidden="true" hidden></div></div>
 <nav id="navigation" aria-label="Main navigation">
   <span class="nav-brand"><span aria-hidden="true" class="nav-mark">⌂</span> Homeboard</span>
   <div class="nav-links">
@@ -25,13 +28,23 @@
     <button type="button" data-view="meals">Meals</button>
     <button type="button" data-view="groceries">Groceries</button>
     <button type="button" data-view="photos">Photos</button>
+    <button type="button" data-view="family">Family</button>
     <button type="button" data-view="settings">Settings</button>
   </div>
+  <button type="button" id="quick-add" hidden>+ Add</button>
+  <button type="button" id="timer-open">Timer</button>
+  <button type="button" id="voice-open" hidden>Voice</button>
   <button type="button" id="sign-out" hidden>Sign out</button>
 </nav>
 <main id="board">
   <section id="calendar">
-    <h1 id="calendar-month" hidden></h1>
+    <div id="calendar-navigation" hidden>
+      <button type="button" id="calendar-prev" aria-label="Previous month">‹</button>
+      <h1 id="calendar-month" aria-live="polite"></h1>
+      <button type="button" id="calendar-next" aria-label="Next month">›</button>
+      <button type="button" id="calendar-today">Today</button>
+      <select id="family-calendar-filter" aria-label="Filter calendar by family member" hidden></select>
+    </div>
     <div id="dow"></div>
     <div id="grid"></div>
   </section>
@@ -39,8 +52,8 @@
   <aside id="side">
     <button id="new-event" class="touch-button" hidden>+ Event</button>
     <button id="frame-open" class="touch-button" hidden>Photo frame</button>
-    <div id="clock">--:--</div>
-    <div id="date"></div>
+    <div id="clock-widget"><div id="clock">--:--</div>
+    <div id="date"></div></div>
 
     <div id="steps" class="card">
       <svg viewBox="0 0 120 120">
@@ -54,8 +67,16 @@
     </div>
 
     <div id="now" class="card">
-      <div class="now-row"><span id="now-temp">--°</span><i id="now-icon" class="wi"></i></div>
-      <div id="feels"></div>
+      <div class="now-row">
+        <span id="now-temp">--°</span>
+        <div id="weather-scene" aria-hidden="true" data-kind="unknown" data-day="true" data-animate="true">
+          <span class="wx-sun"></span><span class="wx-moon"></span><span class="wx-stars"></span>
+          <span class="wx-cloud wx-cloud-back"></span><span class="wx-cloud wx-cloud-front"></span>
+          <span class="wx-precip"><i></i><i></i><i></i><i></i></span>
+          <span class="wx-fog"><i></i><i></i><i></i></span><span class="wx-bolt"></span>
+        </div>
+      </div>
+      <div class="now-details"><span id="weather-condition"></span><span id="feels"></span></div>
     </div>
 
     <div id="astro" class="card">
@@ -80,12 +101,23 @@
         <i class="fa-solid fa-headphones"></i>
       </div>
     </div>
+    <div id="family-summary" class="card" hidden></div>
+    <div id="timer-widget" class="card" hidden><button type="button" id="timer-widget-open" class="secondary">Kitchen timer</button><div id="timer-widget-time"></div></div>
   </aside>
 </main>
 <main id="household-panel" hidden>
   <section id="agenda-view" class="household-view" hidden>
     <header class="view-header"><h1>Upcoming events</h1><button type="button" id="new-agenda-event" class="primary" hidden>+ Event</button></header>
     <div id="agenda-list" aria-live="polite"></div>
+  </section>
+  <section id="family-view" class="household-view" hidden>
+    <header class="view-header"><h1>Family</h1><button type="button" class="primary" id="family-new">+ Add</button></header>
+    <p id="family-status" role="status"></p>
+    <div id="family-lists"></div>
+    <section class="family-layout" id="family-layout-section">
+      <h2>Dashboard widgets</h2><p>Choose visibility, order, and size. Changes apply to the household display.</p>
+      <div id="family-layout"></div><button type="button" class="primary" id="family-layout-save">Save layout</button>
+    </section>
   </section>
   <section id="photos-view" class="household-view" hidden>
     <header class="view-header"><h1>Photos</h1><button type="button" id="photo-preview" class="primary" hidden>Play slideshow</button></header>
@@ -150,7 +182,7 @@
             <option value="default">Theme default</option><option value="mint">Mint</option><option value="blue">Blue</option>
             <option value="amber">Amber</option><option value="rose">Rose</option><option value="violet">Violet</option>
           </select></label>
-          <label>Background<select id="setting-background-mode"><option value="plain">Plain color</option><option value="image">Photo / image</option></select></label>
+          <label>Background<select id="setting-background-mode"><option value="plain">Plain color</option><option value="image">Photo / image</option><option value="weather">Animated weather</option></select></label>
           <label id="setting-background-label">Choose image<select id="setting-background"></select></label>
         </div>
         <div id="background-upload-row">
@@ -159,23 +191,33 @@
           <p id="background-upload-status" role="status"></p>
           <p>Uploaded backgrounds also appear in your household photo library.</p>
         </div>
+        <div id="weather-background-settings" class="form-cols" hidden>
+          <label>Weather intensity<select id="setting-weather-intensity"><option value="subtle">Subtle</option><option value="moderate">Moderate</option><option value="immersive">Immersive</option></select></label>
+          <label>Animation speed<select id="setting-weather-speed"><option value="slow">Slow</option><option value="normal">Normal</option><option value="fast">Fast</option></select></label>
+          <label class="check-line"><input type="checkbox" id="setting-weather-day-night" checked> Follow daylight (off uses daytime palette)</label>
+        </div>
         <div class="appearance-preview" id="appearance-preview">
+          <div id="weather-preview" class="weather-backdrop" aria-hidden="true" hidden></div>
           <div class="appearance-preview-board"><span>Monday</span><strong>28</strong><span class="appearance-preview-event">Dinner</span></div>
           <div class="appearance-preview-side"><strong>14:16</strong><span>Calendar preview</span></div>
         </div>
-        <label for="setting-dim">Image dimming <span id="setting-dim-label"></span></label>
+        <label for="setting-dim">Background dimming <span id="setting-dim-label"></span></label>
         <input type="range" id="setting-dim" min="0" max="0.9" step="0.05">
       </fieldset>
       <fieldset>
         <legend>Display</legend>
         <label class="check-line"><input type="checkbox" id="setting-clock"> 24-hour clock</label>
+        <label class="check-line"><input type="checkbox" id="setting-steps"> Show step counter</label>
+        <label class="check-line"><input type="checkbox" id="setting-spotify"> Show Spotify controls</label>
+        <label class="check-line"><input type="checkbox" id="setting-weather-animation"> Animate current weather</label>
       </fieldset>
       <fieldset>
-        <legend>Photo frame</legend>
+        <legend>Screensaver</legend>
         <label class="check-line"><input type="checkbox" id="setting-frame"> Enable screensaver</label>
         <div class="form-cols">
+          <label>Screensaver style<select id="setting-frame-mode"><option value="photos">Photo slideshow</option><option value="weather">Animated weather</option></select></label>
           <label>Idle timeout (seconds)<input type="number" id="setting-idle" min="10" max="3600" required></label>
-          <label>Photo duration (seconds)<input type="number" id="setting-photo" min="5" max="600" required></label>
+          <label id="setting-photo-label">Photo duration (seconds)<input type="number" id="setting-photo" min="5" max="600" required></label>
         </div>
       </fieldset>
       <fieldset>
@@ -183,8 +225,10 @@
         <div class="form-cols">
           <label>Week starts on<select id="setting-week-start"><option value="sunday">Sunday</option><option value="monday">Monday</option></select></label>
           <label>Calendar layout<select id="setting-calendar-view"><option value="month">Fixed calendar month</option><option value="rolling">Rolling weeks</option></select></label>
+          <label>Return to current month after (minutes)<input type="number" id="setting-calendar-return" min="1" max="30" required></label>
           <label id="setting-weeks-label">Rolling / agenda weeks<input type="number" id="setting-weeks" min="1" max="6" required></label>
         </div>
+        <label class="check-line"><input type="checkbox" id="setting-calendar-dedup"> Combine identical events from different calendars</label>
         <h2>Automatic event emojis</h2>
         <p>Enter comma-separated keywords. The first matching rule wins.</p>
         <div id="emoji-rules"></div>
@@ -231,7 +275,12 @@
     <div id="recipe-ai-fields"><p>Upload a short cooking video or paste its transcript/captions. Processing uses your configured local AI. Review the result before saving.</p><label>Video (MP4, MOV or WebM; up to 100 MiB / 5 minutes)<input id="recipe-video-file" type="file" accept="video/mp4,video/quicktime,video/webm"></label><label>Or paste transcript/captions<textarea id="recipe-transcript" rows="6" maxlength="20000"></textarea></label></div>
     <div id="recipe-scan-fields" hidden>
       <p>Photograph a handwritten recipe or ingredient list, cookbook page, recipe card or select a screenshot. Review the extracted ingredients and directions before saving.</p>
-      <div class="form-cols"><label>Take photo<input id="recipe-scan-camera" type="file" accept="image/jpeg,image/png,image/webp" capture="environment"></label><label>Choose image<input id="recipe-scan-file" type="file" accept="image/jpeg,image/png,image/webp"></label></div>
+      <div class="recipe-actions">
+        <button id="recipe-scan-take" class="primary" type="button">Take photo</button>
+        <button id="recipe-scan-choose" class="secondary" type="button">Choose photo</button>
+        <input id="recipe-scan-camera" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" aria-label="Take recipe photo" hidden>
+        <input id="recipe-scan-file" type="file" accept="image/jpeg,image/png,image/webp" aria-label="Choose recipe photo" hidden>
+      </div>
       <img id="recipe-scan-preview" alt="Recipe photo to extract" hidden>
     </div>
     <details id="recipe-import-evidence" hidden><summary>Whisper transcript</summary><label>Review or correct the transcript<textarea id="recipe-import-extracted" rows="6" maxlength="20000"></textarea></label><button type="button" id="recipe-transcript-retry" class="secondary">Extract from this text instead</button></details>
@@ -261,8 +310,10 @@
   <p id="grocery-scan-week"></p>
   <div id="grocery-scan-photo-controls">
     <div class="form-cols">
-      <label>Take a photo<input type="file" id="grocery-scan-camera" accept="image/jpeg,image/png,image/webp" capture="environment"></label>
-      <label>Choose a photo<input type="file" id="grocery-scan-file" accept="image/jpeg,image/png,image/webp"></label>
+      <button id="grocery-scan-take" class="primary" type="button">Take photo</button>
+      <button id="grocery-scan-choose" class="secondary" type="button">Choose photo</button>
+      <input type="file" id="grocery-scan-camera" accept="image/jpeg,image/png,image/webp" capture="environment" aria-label="Take shopping list photo" hidden>
+      <input type="file" id="grocery-scan-file" accept="image/jpeg,image/png,image/webp" aria-label="Choose shopping list photo" hidden>
     </div>
     <img id="grocery-scan-preview" hidden alt="Shopping list photo to transcribe">
     <button type="button" id="grocery-scan-run" class="secondary" disabled>Read list with local AI</button>
@@ -326,11 +377,48 @@
     <div class="event-editor-buttons"><button type="button" id="cancel-google-event" class="secondary">Cancel</button><button type="submit" class="primary" id="save-google-event">Save</button></div>
   </form>
 </dialog>
-<button id="photo-frame" hidden aria-label="Exit photo frame">
+<dialog id="family-editor" class="family-dialog">
+  <form id="family-form">
+    <h2>Add or edit household item</h2>
+    <label>Type<select id="family-kind"><option value="event">Calendar event</option><option value="grocery">Grocery item</option><option value="todo">To-do</option><option value="chore">Chore</option><option value="reminder">Reminder</option><option value="profile">Family member</option><option value="announcement">Announcement</option><option value="countdown">Countdown</option></select></label>
+    <label>Name / title<input id="family-title" required maxlength="100"></label>
+    <div id="family-task-fields" hidden>
+      <label>List<input id="family-list-name" value="Household" maxlength="60" list="family-list-options"></label>
+      <datalist id="family-list-options"><option>Household</option><option>Personal</option><option>Weekend</option></datalist>
+      <label>Assign to<select id="family-assignee"></select></label>
+      <label>Repeat<select id="family-repeat"><option value="once">Once</option><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option></select></label>
+    </div>
+    <label id="family-date-label" hidden>Date<input type="date" id="family-date"></label>
+    <div id="family-profile-fields" hidden>
+      <label>Avatar (emoji or initials)<input id="family-avatar" maxlength="16"></label>
+      <label>Color<input id="family-color" type="color" value="#a8d4ff"></label>
+      <fieldset><legend>Calendars</legend><div id="family-calendar-choices"></div></fieldset>
+    </div>
+    <label id="family-body-label" hidden>Message<textarea id="family-body" maxlength="500"></textarea></label>
+    <p id="family-editor-status" role="status"></p>
+    <div class="event-editor-buttons"><button type="button" id="family-cancel" class="secondary">Cancel</button><button type="submit" id="family-submit" class="primary">Save</button></div>
+  </form>
+</dialog>
+<dialog id="timer-dialog" class="family-dialog">
+  <form id="timer-form"><h2>Kitchen timer</h2><div id="timer-readout" aria-live="off">00:00</div>
+    <div class="timer-presets"><button type="button" data-minutes="1" class="secondary">1 min</button><button type="button" data-minutes="5" class="secondary">5 min</button><button type="button" data-minutes="10" class="secondary">10 min</button><button type="button" data-minutes="20" class="secondary">20 min</button></div>
+    <label>Minutes<input type="number" id="timer-minutes" min="0" max="1440" value="5" required></label><label>Seconds<input type="number" id="timer-seconds" min="0" max="59" value="0" required></label>
+    <p id="timer-status" role="status"></p><div class="event-editor-buttons"><button id="timer-cancel" type="button" class="secondary">Clear timer</button><button id="timer-close" type="button" class="secondary">Close</button><button type="submit" class="primary">Start</button></div>
+  </form>
+</dialog>
+<dialog id="voice-dialog" class="family-dialog"><h2>Voice command</h2>
+  <p>Record a short command, then review it before running it. Try “set a timer for five minutes” or “add milk to groceries”.</p>
+  <button type="button" class="primary" id="voice-record">Start listening</button>
+  <label>Command<input id="voice-text" maxlength="1000"></label><p id="voice-status" role="status"></p>
+  <div class="event-editor-buttons"><button type="button" class="secondary" id="voice-close">Close</button><button type="button" class="primary" id="voice-run">Review command</button></div>
+</dialog>
+<button id="photo-frame" hidden aria-label="Exit screensaver">
   <img id="frame-photo" alt="">
+  <span id="frame-weather" class="weather-backdrop" aria-hidden="true" hidden></span>
   <span class="frame-overlay">
     <span id="frame-clock"></span>
     <span id="frame-date"></span>
+    <span id="frame-weather-info" hidden></span>
   </span>
   <span class="frame-hint">Touch to return</span>
 </button>
@@ -339,6 +427,8 @@
 <script src="google.js"></script>
 <script src="recipes.js"></script>
 <script src="meals.js"></script>
+<script src="weather-background.js"></script>
+<script src="family.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

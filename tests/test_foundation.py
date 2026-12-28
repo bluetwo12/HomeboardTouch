@@ -10,7 +10,7 @@ from unittest.mock import patch
 from urllib.error import HTTPError
 from urllib.request import urlopen
 
-from homeboard_features import event_emoji, photo_file, photo_urls, calendar_window
+from homeboard_features import event_emoji, photo_file, photo_urls, calendar_window, parse_calendar_month
 
 
 class Helpers(unittest.TestCase):
@@ -44,6 +44,20 @@ class Helpers(unittest.TestCase):
         first, weeks, month, end = calendar_window(today, {"view_mode":"rolling","weeks":4})
         self.assertEqual((first,weeks,month,end), (date(2026,12,27),4,None,date(2027,1,24)))
         self.assertEqual(calendar_window(today, {"weeks":4})[3], end)
+
+    def test_explicit_month_window_and_limits(self):
+        today = date(2026,12,28)
+        for key, expected in [
+            ("2026-02",(date(2026,2,1),4,date(2026,2,1),date(2026,3,1))),
+            ("2027-01",(date(2026,12,27),6,date(2027,1,1),date(2027,2,7))),
+        ]:
+            selected = parse_calendar_month(key,today)
+            self.assertEqual(calendar_window(today,{"view_mode":"rolling"},selected),expected)
+        for key in ("2024-12","2028-12"):
+            self.assertEqual(parse_calendar_month(key,today).isoformat(),key+"-01")
+        for key in ("2024-11","2029-01","2026-13","2026-1","oops","2026-12-01"):
+            with self.assertRaises(ValueError):
+                parse_calendar_month(key,today)
 
     def test_photos(self):
         with tempfile.TemporaryDirectory() as d:

@@ -128,6 +128,35 @@ class HouseholdHTTP(unittest.TestCase):
         self.assertEqual(json.loads(self.request("GET","/api/calendar",headers=second)[2])["events"],[])
         self.assertEqual(json.loads(self.request("GET","/api/groceries?week="+week,headers=second)[2])["items"],[])
 
+    def test_calendar_navigation_loads_separate_windows_and_live_meals(self):
+        from datetime import date, timedelta
+        today=date.today()
+        future=(today.replace(day=1)+timedelta(days=65)).replace(day=1)+timedelta(days=14)
+        month=future.strftime("%Y-%m")
+        path="/api/calendar?month="+month
+        self.assertEqual(self.request("GET",path)[0],401)
+        headers=self.login()
+        with patch.object(self.app.GOOGLE,"events",return_value=([],[])) as provider:
+            current=json.loads(self.request("GET","/api/calendar",headers=headers)[2])
+            result=json.loads(self.request("GET",path,headers=headers)[2])
+            self.assertEqual(result["month"],month+"-01")
+            self.assertEqual(current["month"],today.replace(day=1).isoformat())
+            self.assertEqual(provider.call_count,2)
+            self.assertEqual(self.request("GET",path,headers=headers)[0],200)
+            self.assertEqual(provider.call_count,2)
+            self.assertEqual(self.request("GET","/api/calendar?month=not-a-month",headers=headers)[0],400)
+            self.assertEqual(self.request("GET","/api/calendar?month=1900-01",headers=headers)[0],400)
+            recipe=json.loads(self.request("POST","/api/recipes/save",{"recipe":{"title":"Pasta","ingredients":["Pasta"],"steps":["Cook."]}},headers)[2])
+            code,_,body=self.request("POST","/api/meals/save",{"meal":{"date":future.isoformat(),"slot":"Dinner","recipeId":recipe["id"],"servings":2}},headers)
+            self.assertEqual(code,200,body)
+            result=json.loads(self.request("GET",path,headers=headers)[2])
+            self.assertEqual(result["events"][0]["title"],"Dinner: Pasta")
+            self.assertEqual(json.loads(self.request("GET","/api/calendar",headers=headers)[2])["events"],[])
+            self.assertEqual(provider.call_count,2)
+            self.assertEqual(self.request("POST","/api/settings",preferences(self.app.CONFIG),headers)[0],200)
+            self.assertEqual(self.request("GET",path,headers=headers)[0],200)
+            self.assertEqual(provider.call_count,3)
+
     def test_grocery_photo_scan_and_save(self):
         import time
         photo=io.BytesIO()
@@ -219,6 +248,11 @@ class HouseholdHTTP(unittest.TestCase):
         values["calendar_view"] = "invalid"
         self.assertEqual(self.request("POST", "/api/settings", values, headers)[0], 400)
         values["calendar_view"] = "rolling"
+        self.assertEqual(values["calendar_return_minutes"],3)
+        for invalid in (0,31,True,1.5):
+            values["calendar_return_minutes"]=invalid
+            self.assertEqual(self.request("POST", "/api/settings", values, headers)[0],400)
+        values["calendar_return_minutes"]=5
         values["screensaver"]["enabled"] = True
         values["emoji_rules"] = [{"emoji":"📗", "keywords":["Book club"]}]
         values["fitbit"] = {"client_secret":"overwrite"}
@@ -226,12 +260,109 @@ class HouseholdHTTP(unittest.TestCase):
         del values["fitbit"]
         self.assertEqual(self.request("POST", "/api/settings", values, headers)[0], 200)
         saved = json.loads((self.root/"config.json").read_text())
+        self.assertEqual(saved["display"]["calendar_return_minutes"],5)
         self.assertEqual(saved["calendar"]["weeks"], 2)
         self.assertEqual(saved["calendar"]["view_mode"], "rolling")
         self.assertEqual(saved["calendar"]["emoji_rules"], values["emoji_rules"])
         self.assertTrue(saved["display"]["screensaver"]["enabled"])
         self.assertEqual(saved["fitbit"]["client_secret"], "private-fixture")
         self.assertEqual(self.app.CONFIG["calendar"]["weeks"], 2)
+
+    def test_optional_widgets_disable_provider_requests_and_preserve_credentials(self):
+        headers=self.login()
+        for key in ("show_steps","show_spotify"):
+            self.app.CONFIG["display"].pop(key,None)
+        values=json.loads(self.request("GET","/api/settings",headers=headers)[2])
+        self.assertIs(values["show_steps"],True)
+        self.assertIs(values["show_spotify"],True)
+        values["show_steps"]="false"
+        self.assertEqual(self.request("POST","/api/settings",values,headers)[0],400)
+        values.update(show_steps=False,show_spotify=False)
+        self.assertEqual(self.request("POST","/api/settings",values,headers)[0],200)
+        saved=json.loads((self.root/"config.json").read_text())
+        self.assertIs(saved["display"]["show_steps"],False)
+        self.assertIs(saved["display"]["show_spotify"],False)
+        self.assertEqual(saved["fitbit"]["client_secret"],"private-fixture")
+        public=json.loads(self.request("GET","/api/config",headers=headers)[2])
+        self.assertIs(public["show_steps"],False)
+        self.assertIs(public["show_spotify"],False)
+        with patch.object(self.app,"fetch_fitbit") as fitbit, patch.object(self.app,"fetch_spotify") as spotify, patch.object(self.app,"api") as api:
+            for path in ("/api/fitbit","/api/spotify"):
+                self.assertEqual(json.loads(self.request("GET",path,headers=headers)[2]),{"disabled":True})
+            self.assertEqual(self.request("POST","/api/spotify/play",{},headers)[0],403)
+            fitbit.assert_not_called()
+            spotify.assert_not_called()
+            api.assert_not_called()
+        values.update(show_steps=True,show_spotify=True)
+        self.assertEqual(self.request("POST","/api/settings",values,headers)[0],200)
+        with patch.object(self.app,"fetch_fitbit",return_value={"steps":5000,"goal":10000}), patch.object(self.app,"fetch_spotify",return_value={"playing":False,"item":None}):
+            self.assertEqual(json.loads(self.request("GET","/api/fitbit",headers=headers)[2])["steps"],5000)
+            self.assertEqual(json.loads(self.request("GET","/api/spotify",headers=headers)[2])["playing"],False)
+
+    def test_weather_animation_preference_and_weather_data_independence(self):
+        headers = self.login()
+        self.app.CONFIG["display"].pop("animate_weather", None)
+        values = json.loads(self.request("GET", "/api/settings", headers=headers)[2])
+        self.assertIs(values["animate_weather"], True)
+        values["animate_weather"] = "false"
+        self.assertEqual(self.request("POST", "/api/settings", values, headers)[0], 400)
+        for enabled in (False, True):
+            values["animate_weather"] = enabled
+            self.assertEqual(self.request("POST", "/api/settings", values, headers)[0], 200)
+            saved = json.loads((self.root / "config.json").read_text())
+            self.assertIs(saved["display"]["animate_weather"], enabled)
+            public = json.loads(self.request("GET", "/api/config", headers=headers)[2])
+            self.assertIs(public["animate_weather"], enabled)
+        values["animate_weather"] = False
+        self.assertEqual(self.request("POST", "/api/settings", values, headers)[0], 200)
+        with patch.object(self.app, "fetch_weather", return_value={"current":{"weather_code":63}}) as provider:
+            result = json.loads(self.request("GET", "/api/weather", headers=headers)[2])
+            self.assertEqual(result["current"]["weather_code"], 63)
+            provider.assert_called_once()
+        status, _, css = self.request("GET","/weather.css",headers=headers)
+        self.assertEqual(status,200)
+        self.assertIn(b"prefers-reduced-motion",css)
+
+    def test_family_and_voice_auth_and_local_transcription(self):
+        self.assertEqual(self.request("GET","/api/family")[0],401)
+        self.assertEqual(self.request("POST","/api/family",{"action":"layout"},JSON_HEADERS)[0],401)
+        headers=self.login()
+        payload={"action":"save","kind":"tasks","item":{"category":"todo","title":"Buy bulbs","list":"Weekend"}}
+        status,_,body=self.request("POST","/api/family",payload,headers)
+        self.assertEqual(status,200,body)
+        second=self.login()
+        self.assertEqual(json.loads(self.request("GET","/api/family",headers=second)[2])["tasks"][0]["title"],"Buy bulbs")
+        self.assertEqual(self.request("POST","/api/family",payload,{"Cookie":headers["Cookie"],**JSON_HEADERS})[0],403)
+        self.app.CONFIG["recipe_ai"]["asr_url"]="http://127.0.0.1:8000/v1/audio/transcriptions"
+        audio_headers={**headers,"Content-Type":"audio/webm"}
+        with patch.object(self.app,"local_post",return_value={"text":"set a timer for five minutes"}) as local:
+            status,_,body=self.request("POST","/api/voice",b"mock audio",audio_headers)
+            self.assertEqual(status,200,body)
+            self.assertEqual(json.loads(body)["text"],"set a timer for five minutes")
+            self.assertIn(b"mock audio",local.call_args.args[1])
+            self.assertIn(b"whisper-1",local.call_args.args[1])
+        self.assertEqual(self.request("POST","/api/voice",b"x",{"Content-Type":"audio/webm"})[0],401)
+
+    def test_weather_background_and_screensaver_settings(self):
+        headers=self.login()
+        self.app.CONFIG["display"].pop("weather_background",None)
+        self.app.CONFIG["display"]["screensaver"].pop("mode",None)
+        values=json.loads(self.request("GET","/api/settings",headers=headers)[2])
+        self.assertEqual(values["weather_background"],{"intensity":"subtle","speed":"slow","day_night":True})
+        self.assertEqual(values["screensaver"]["mode"],"photos")
+        values["appearance"]["background_mode"]="weather"
+        values["weather_background"]={"intensity":"immersive","speed":"fast","day_night":False}
+        values["screensaver"]["mode"]="weather"
+        self.assertEqual(self.request("POST","/api/settings",values,headers)[0],200)
+        saved=json.loads(self.request("GET","/api/config",headers=headers)[2])
+        self.assertEqual(saved["background_mode"],"weather")
+        self.assertEqual(saved["weather_background"],values["weather_background"])
+        self.assertEqual(saved["screensaver"]["mode"],"weather")
+        values["weather_background"]["speed"]="invalid"
+        self.assertEqual(self.request("POST","/api/settings",values,headers)[0],400)
+        values["weather_background"]["speed"]="slow"
+        values["screensaver"]["mode"]="invalid"
+        self.assertEqual(self.request("POST","/api/settings",values,headers)[0],400)
 
     def test_appearance_selection_and_legacy_compatibility(self):
         headers = self.login()

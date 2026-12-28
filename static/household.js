@@ -47,13 +47,14 @@ async function initHousehold() {
   $("photo-upload-form").addEventListener("submit", uploadPhotos);
   $("add-rule").addEventListener("click", () => addRule({emoji:"",keywords:[]}));
   $("setting-dim").addEventListener("input", showDim);
-  ["setting-theme","setting-accent","setting-background-mode","setting-background"].forEach(id =>
+  ["setting-theme","setting-accent","setting-background-mode","setting-background","setting-weather-intensity","setting-weather-speed","setting-weather-day-night","setting-frame-mode"].forEach(id =>
     $(id).addEventListener("change", previewAppearance));
   $("upload-background").addEventListener("click", uploadBackground);
   $("settings-form").addEventListener("submit", saveSettings);
   initGoogleEvents();
   initRecipes();
   initMeals();
+  initFamily();
   refreshGoogleStatus().catch(console.warn);
   const view = new URLSearchParams(location.search).get("view");
   selectView(location.hash.startsWith("#recipe-import=") || view === "recipes" ? "recipes" : view === "settings" ? "settings" : "calendar");
@@ -61,10 +62,11 @@ async function initHousehold() {
 }
 
 function selectView(name) {
-  if (!["calendar","agenda","recipes","meals","groceries","photos","settings"].includes(name)) return;
+  if (!["calendar","agenda","recipes","meals","groceries","photos","family","settings"].includes(name)) return;
   activeView = name;
   const version = ++viewVersion;
   $("board").hidden = name !== "calendar";
+  document.body.classList.toggle("weather-off-calendar",name !== "calendar");
   $("household-panel").hidden = name === "calendar";
   document.querySelectorAll(".household-view").forEach(panel => panel.hidden = panel.id !== name + "-view");
   document.querySelectorAll("#navigation [data-view]").forEach(button => {
@@ -79,6 +81,7 @@ function selectView(name) {
   if (name === "meals") loadMeals(version);
   if (name === "groceries") loadGroceries(version);
   if (name === "photos") loadPhotoGallery(version);
+  if (name === "family") loadFamily(true);
   if (name === "settings") { loadSettings(version); loadGoogleSettings(version); }
 }
 
@@ -88,7 +91,7 @@ function renderAgenda() {
   if (!cal) { target.textContent = "Loading calendar…"; return; }
   const today = new Date();
   today.setHours(0,0,0,0);
-  const events = cal.events.map(ev => ({...ev,
+  const events = cal.events.filter(familyCalendarMatch).map(ev => ({...ev,color:familyCalendarColor(ev),
     s:ev.startDate ? localDate(ev.startDate) : new Date(ev.start),
     e:ev.endDate ? localDate(ev.endDate) : new Date(ev.end)
   })).filter(ev => (ev.allDay ? ev.e > today : ev.e >= today)).sort((a,b)=>a.s-b.s);
@@ -142,17 +145,28 @@ function showDim() {
   previewAppearance();
 }
 
+function weatherFormOptions() {
+  return {intensity:$("setting-weather-intensity").value,
+    speed:$("setting-weather-speed").value, day_night:$("setting-weather-day-night").checked};
+}
+
 function previewAppearance() {
   const imageMode = $("setting-background-mode").value === "image";
+  const weatherMode = $("setting-background-mode").value === "weather";
+  const weatherFrame = $("setting-frame-mode").value === "weather";
   const preview = $("appearance-preview");
   preview.dataset.theme = $("setting-theme").value;
   preview.dataset.accent = $("setting-accent").value;
   preview.dataset.image = String(imageMode && !!$("setting-background").value);
   preview.style.backgroundImage = preview.dataset.image === "true"
     ? `linear-gradient(rgba(0,0,0,${$("setting-dim").value}),rgba(0,0,0,${$("setting-dim").value})),url("${$("setting-background").value}")` : "";
+  preview.dataset.weather = String(weatherMode);
+  setWeatherBackdrop($("weather-preview"),weatherMode,weatherFormOptions(),wx?.current,Number($("setting-dim").value));
+  $("weather-background-settings").hidden = !weatherMode && !weatherFrame;
+  $("setting-photo-label").hidden = weatherFrame;
   $("setting-background-label").hidden = !imageMode;
   $("background-upload-row").hidden = !imageMode;
-  $("setting-dim").disabled = !imageMode;
+  $("setting-dim").disabled = !imageMode && !weatherMode && !weatherFrame;
 }
 
 function backgroundOptions(existing, photos) {
@@ -221,12 +235,22 @@ async function loadSettings(version) {
     backgroundOptions(data.appearance.background,photos);
     $("background-upload-status").textContent = "";
     $("setting-clock").checked = data.clock_24h;
+    $("setting-steps").checked = data.show_steps !== false;
+    $("setting-spotify").checked = data.show_spotify !== false;
+    $("setting-weather-animation").checked = data.animate_weather !== false;
     $("setting-dim").value = data.background_dim;
+    const weather = weatherBackgroundOptions(data.weather_background);
+    $("setting-weather-intensity").value = weather.intensity;
+    $("setting-weather-speed").value = weather.speed;
+    $("setting-weather-day-night").checked = weather.day_night;
+    $("setting-frame-mode").value = data.screensaver.mode || "photos";
     showDim();
     $("setting-frame").checked = data.screensaver.enabled;
     $("setting-idle").value = data.screensaver.idle_seconds;
     $("setting-photo").value = data.screensaver.photo_seconds;
     $("setting-calendar-view").value = data.calendar_view;
+    $("setting-calendar-dedup").checked = data.calendar_deduplicate !== false;
+    $("setting-calendar-return").value = data.calendar_return_minutes;
     $("setting-week-start").value = data.week_start;
     $("setting-weeks").value = data.weeks;
     $("emoji-rules").replaceChildren();
@@ -242,13 +266,20 @@ async function saveSettings(event) {
     appearance:{theme:$("setting-theme").value,accent:$("setting-accent").value,
       background_mode:$("setting-background-mode").value,background:$("setting-background").value},
     clock_24h:$("setting-clock").checked,
+    show_steps:$("setting-steps").checked,
+    show_spotify:$("setting-spotify").checked,
+    animate_weather:$("setting-weather-animation").checked,
     background_dim:Number($("setting-dim").value),
+    weather_background:weatherFormOptions(),
     screensaver:{
       enabled:$("setting-frame").checked,
+      mode:$("setting-frame-mode").value,
       idle_seconds:Number($("setting-idle").value),
       photo_seconds:Number($("setting-photo").value)
     },
+    calendar_return_minutes:Number($("setting-calendar-return").value),
     calendar_view:$("setting-calendar-view").value,
+    calendar_deduplicate:$("setting-calendar-dedup").checked,
     week_start:$("setting-week-start").value,
     weeks:Number($("setting-weeks").value),
     emoji_rules:[...document.querySelectorAll(".rule-row")].map(row=>({

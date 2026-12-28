@@ -40,6 +40,8 @@ function initMeals() {
   };
   $("grocery-walmart").onclick=()=>openWalmartReview();
   $("grocery-scan").onclick=openGroceryScan;
+  $("grocery-scan-take").onclick=()=>$("grocery-scan-camera").click();
+  $("grocery-scan-choose").onclick=()=>$("grocery-scan-file").click();
   $("grocery-scan-camera").onchange=()=>pickGroceryPhoto("grocery-scan-camera");
   $("grocery-scan-file").onchange=()=>pickGroceryPhoto("grocery-scan-file");
   $("grocery-scan-run").onclick=scanGroceryPhoto;
@@ -371,7 +373,7 @@ function pickGroceryPhoto(id) {
 }
 function setGroceryScanBusy(busy) {
   groceryScanBusy=busy;
-  for(const id of ["grocery-scan-camera","grocery-scan-file","grocery-scan-items","grocery-scan-save","grocery-scan-shop","grocery-scan-cancel"]) $(id).disabled=busy;
+  for(const id of ["grocery-scan-take","grocery-scan-choose","grocery-scan-camera","grocery-scan-file","grocery-scan-items","grocery-scan-save","grocery-scan-shop","grocery-scan-cancel"]) $(id).disabled=busy;
   $("grocery-scan-run").disabled=busy||!groceryScanFile;
 }
 async function scanGroceryPhoto() {

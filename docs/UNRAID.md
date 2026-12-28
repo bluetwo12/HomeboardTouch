@@ -91,11 +91,38 @@ uploads and also appear in the shared photo library. The setting is shared
 across household devices; Match device follows each device’s color preference.
 Changes apply on save without rebuilding Docker.
 
+**Settings → Display** has separate Show step counter and Show Spotify controls
+switches. Turn either off to remove that widget and stop its provider polling.
+Credentials and playback configuration are retained; re-enable the switch to
+restore the widget. Both default to on for existing installations.
+
+**Settings → Display → Animate current weather** is on by default. The current
+weather card shows locally rendered sun/moon, cloud, fog, rain, ice, snow and
+storm illustrations based on the existing weather response. Turning the switch
+off preserves a static illustration, temperature, condition and forecast. Motion
+also stops during the photo frame, scheduled sleep and device reduced-motion
+mode. No additional weather requests or animation assets are downloaded.
+
+Select **Settings → Appearance → Animated weather** for a subtle full-screen
+weather background. Choose intensity (subtle, moderate or immersive), speed,
+day/night adaptation and dimming. Settings previews the current conditions.
+The palette stays dark for legibility; daytime is used when day/night adaptation
+is disabled. **Settings → Screensaver → Animated weather** is a separate style
+with a large clock, date and temperature and does not fetch slideshow photos.
+Both scenes use CSS and a maximum of 36 particles; older installations retain
+their existing background and slideshow. Reduced-motion preferences are honored.
+A Raspberry Pi 5 (4 GB) is the intended wall display for this installation;
+actual GPU/temperature performance still needs on-device testing.
+
 **Settings → Calendar → Calendar layout** defaults to Fixed calendar month.
 All date positions stay the same throughout the month, with leading/trailing
 days muted and today highlighted. The grid automatically changes at the next
 month; Rolling weeks remains available. The weeks setting controls the rolling
-view and upcoming agenda horizon.
+view and upcoming agenda horizon. Use the previous/next arrows or swipe left
+or right across the grid to browse up to 24 months in either direction. Today
+returns immediately to the current month, and the board also returns after
+3 minutes without interaction (adjustable from 1–30 minutes in Calendar
+settings). The Agenda remains anchored to today.
 
 
 Add JPEG, PNG or WebP photos (up to 25 MiB each) directly to data/photos.
@@ -168,3 +195,36 @@ details, agenda, settings save, phone-style photo upload, slideshow and sign-out
 plus Google calendar selection and event creation/edit/deletion against a mock provider.
 Docker deployment, physical device testing, and live provider integrations
 still require verification.
+
+
+## Family tools, timers and voice
+
+- **Family** manages profiles (avatar, color, selected Google calendars), chores
+  with daily/weekly/monthly completion periods, shared named to-do lists,
+  date-based reminders, announcements, and countdowns. Profiles are organization
+  labels, not individually secured accounts. All entries are shared with signed-in
+  household devices. Chores repeat by calendar period; reminders are visible
+  tasks with dates, not phone push notifications.
+- Calendar settings can merge exact matching titles and start/end times from
+  different calendars. A writable Google event is preferred when a duplicate is
+  found. Source events are never deleted or modified by deduplication. Disable
+  this option if two truly separate events intentionally have the same details.
+- The Family page has a dashboard layout editor for visibility, sidebar order,
+  and compact/normal/large widget sizing. Existing display/provider switches
+  still control whether Fitbit and Spotify are enabled.
+- The global **+ Add** menu opens the appropriate quick-entry form, including
+  Google calendar events and current-week groceries.
+- The **Timer** button starts a kitchen countdown with an on-screen and short
+  audible completion alert. Timer deadlines are stored in that browser only
+  (not synchronized to other devices). Keep the browser open and enable sound;
+  browser autoplay restrictions after reload may prevent audio. The visible
+  alert does not require sound.
+- The **Voice** button records up to ten seconds with explicit microphone
+  permission. Use localhost on the Pi or the HTTPS Homeboard address. Configure
+  recipe_ai.asr_url to the existing Speaches transcription endpoint, for example
+  http://192.168.1.123:8000/v1/audio/transcriptions if that is its LAN address.
+  The server sends audio to the configured local service and returns the
+  transcript; Homeboard does not store voice clips. Review the text, then
+  confirm the timer or grocery/task entry. A hands-free wake word is not yet
+  implemented. For a kitchen kiosk use a USB microphone or a microphone-equipped
+  USB speakerphone; wake-word detection can later run locally on the Pi.

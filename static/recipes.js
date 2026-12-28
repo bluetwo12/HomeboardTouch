@@ -9,6 +9,8 @@ function initRecipes() {
   $("recipe-web").onclick = () => openRecipeImport("web");
   $("recipe-video").onclick = () => openRecipeImport("ai");
   $("recipe-scan").onclick = () => openRecipeImport("scan");
+  $("recipe-scan-take").onclick=()=>$("recipe-scan-camera").click();
+  $("recipe-scan-choose").onclick=()=>$("recipe-scan-file").click();
   for(const id of ["recipe-scan-camera","recipe-scan-file"]) $(id).onchange=()=>chooseRecipeScan(id);
   $("recipe-import").addEventListener("close",clearRecipeScan);
   $("recipe-transcript-retry").onclick=()=>{
@@ -186,7 +188,7 @@ function showSocialPreview(preview) {
 function importBusy(busy) {
   $("recipe-import-cancel").disabled=busy;
   $("recipe-import-progress").hidden=!busy;
-  for(const id of ["recipe-scan-camera","recipe-scan-file","recipe-video-file","recipe-transcript","recipe-import-extracted","recipe-transcript-retry","recipe-social-text","recipe-linked-select","recipe-url"]) $(id).disabled=busy;
+  for(const id of ["recipe-scan-take","recipe-scan-choose","recipe-scan-camera","recipe-scan-file","recipe-video-file","recipe-transcript","recipe-import-extracted","recipe-transcript-retry","recipe-social-text","recipe-linked-select","recipe-url"]) $(id).disabled=busy;
   $("recipe-linked-import").disabled=busy;
   $("recipe-social-manual").disabled=busy;
   $("recipe-social-back").disabled=busy;

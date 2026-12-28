@@ -8,12 +8,18 @@
     "accent": "default",
     "background_mode": "plain",
     "clock_24h": true,
+    "calendar_return_minutes": 3,
+    "show_steps": true,
+    "show_spotify": true,
+    "animate_weather": true,
     "background_dim": 0.15,
-    "screensaver": { "enabled": false, "idle_seconds": 120, "photo_seconds": 20 }
+    "weather_background": { "intensity": "subtle", "speed": "slow", "day_night": true },
+    "screensaver": { "mode": "photos", "enabled": false, "idle_seconds": 120, "photo_seconds": 20 }
   },
 
   "calendar": {
     "view_mode": "month",
+    "deduplicate": true,
     "weeks": 4,
     "week_start": "sunday",
     "refresh_minutes": 10,

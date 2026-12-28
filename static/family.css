@@ -1,0 +1,35 @@
+.family-dialog { box-sizing:border-box; width:min(94vw,510px); max-height:90dvh; overflow:auto; padding:22px; border:1px solid var(--hh-line); border-radius:14px; background:var(--hh-surface); color:var(--hh-ink); text-shadow:none; }
+.family-dialog::backdrop { background:#000a; }
+.family-dialog h2 { margin:0 0 12px; }
+.family-dialog label { display:block; margin:12px 0; }
+.family-dialog :is(input,select,textarea):not([type="checkbox"]) { width:100%; box-sizing:border-box; font:inherit; min-height:44px; margin-top:5px; border:1px solid var(--hh-line); padding:8px; border-radius:8px; background:var(--hh-bg); color:var(--hh-ink); }
+.family-dialog fieldset { border:1px solid var(--hh-line); }
+.family-row,.widget-row { display:flex; align-items:center; gap:8px; margin:6px 0; padding:10px; border-radius:8px; background:var(--hh-surface); flex-wrap:wrap; }
+.family-row .family-content { flex:1; min-width:100px; overflow-wrap:anywhere; }
+.family-row input[type="checkbox"] { width:24px; height:24px; accent-color:var(--hh-accent); }
+.family-row small { display:block; color:var(--hh-muted); }
+.family-row .done { text-decoration:line-through; opacity:.65; }
+.family-group { margin:18px 0; }
+.family-group-header { display:flex; justify-content:space-between; align-items:center; }
+.family-layout { border-top:1px solid var(--hh-line); padding-top:14px; }
+.widget-row label { flex:1; }
+.widget-row select,#family-calendar-filter { font:inherit; padding:8px; border:1px solid var(--hh-line); color:var(--hh-ink); background:var(--hh-surface); border-radius:6px; max-width:140px; }
+#calendar-navigation { flex-wrap:wrap; }
+#calendar.with-filter:not(.fixed-month) {grid-template-rows:auto auto minmax(0,1fr);}
+#family-summary { font-size:clamp(12px,1vw,16px); }
+#family-summary p { margin:.4em 0; overflow-wrap:anywhere; }
+#family-summary button { width:100%; }
+.widget-disabled { display:none !important; }
+.widget-compact { font-size:.85em; }
+.widget-compact.card { padding:4px !important; }
+.widget-large.card { padding:clamp(10px,1.2vw,24px) !important; }
+.widget-large { font-size:1.15em; }
+#clock-widget.widget-compact #clock { font-size:clamp(28px,3vw,55px); }
+#clock-widget.widget-large #clock { font-size:clamp(40px,5vw,85px); }
+#steps.widget-compact { width:9vw;height:9vw; }
+#steps.widget-large { width:16vw;height:16vw; }
+#timer-widget-time { font-size:clamp(20px,2vw,36px); font-variant-numeric:tabular-nums; }
+#timer-readout { font-size:clamp(42px,8vw,68px); font-weight:500; font-variant-numeric:tabular-nums; text-align:center; }
+.timer-presets { display:flex; flex-wrap:wrap; gap:6px; }
+#timer-open.timer-done { background:#f0c66b; color:#161616; }
+@media(max-width:700px) { #clock-widget {grid-column:1/-1;} #steps.widget-compact {width:80px;height:80px;} #steps.widget-large {width:120px;height:120px;} #navigation {gap:4px;} #family-summary,#timer-widget {grid-column:1/-1;} #calendar-navigation #family-calendar-filter {max-width:100%;} }

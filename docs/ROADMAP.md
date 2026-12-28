@@ -28,10 +28,17 @@ settings, 30-day sessions, and PWA manifest/network-only service worker. Separat
 household roles and physical phone installation/TLS deployment remain unverified.
 Phase 4 has an initial authenticated multi-select JPEG/PNG/WebP upload with
 normalization and deduplication; albums, deletion and HEIC remain open.
-Phase 3 now implements Google OAuth for two account slots, calendar selection/colors, bounded-window polling, and basic direct Google event create/edit/delete. Live authorization, recurring-series creation, participant management, persistent incremental sync and wider navigation remain open.
+Phase 3 now implements Google OAuth for two account slots, calendar selection/colors, bounded-window polling, and basic direct Google event create/edit/delete. Live authorization, recurring-series creation, participant management, persistent incremental sync remain open. Month navigation now includes touch swipes, arrows, Today, and configurable automatic return to the current month.
 Phase 5 now includes private SQLite recipes, manual editing, recipe photos, search, favorites, categories, serving scaling for recognized units, checkable cooking steps, and structured webpage import. Phase 7 has optional local AI video/caption extraction via Ollama, FFmpeg and optional local speech-to-text; social link import now supports YouTube API descriptions, best-effort public Instagram/TikTok metadata, user-selected recipe links, caption paste and a PWA share target. Recipe photo scanning (screenshots, cookbook pages and handwritten ingredient lists), partial AI drafts, progress stages, transcript review/retry and adaptive video frame counts are implemented. Facebook share previews and recipe link prioritization are implemented. Live provider/model and device testing and automatic third-party caption/video retrieval remain open.
 Phase 6 now includes weekly multi-slot recipe/custom meal planning, local calendar and agenda overlays, saved recipe snapshots, serving-aware grocery aggregation, manual items and shared persisted purchased/pantry states. Direct ingredient import, grocery list photo scanning and Walmart bulk cart handoff with remembered product matches are implemented. Physical touchscreen, Walmart cart and phone testing remain open; Google Calendar writes for meals and persistent pantry inventory are not implemented.
 The stable branch is unchanged.
+
+The household expansion adds shared family profiles, chore/to-do/reminder CRUD,
+announcements, countdowns, exact cross-calendar display deduplication, quick add,
+sidebar widget configuration, a device-local kitchen timer, draft-first
+push-to-talk commands via Speaches, and configurable weather backgrounds and
+screensavers. Physical Pi 5/browser/microphone validation and local wake-word
+detection remain open.
 
 | Phase | Scope | Acceptance |
 |---|---|---|
