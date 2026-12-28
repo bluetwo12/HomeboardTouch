@@ -182,6 +182,7 @@ function eventButton(ev, cls) {
     const format = (d) => ev.allDay ? d.toLocaleDateString() : d.toLocaleString();
     $("event-when").textContent = format(ev.s) + (ev.allDay ? " (all day)" : "") +
       (end > ev.s ? " – " + format(end) : "");
+    configureGoogleEvent(ev);
     $("event-dialog").showModal();
   });
   return button;

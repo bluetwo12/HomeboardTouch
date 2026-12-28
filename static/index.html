@@ -33,6 +33,7 @@
   </section>
 
   <aside id="side">
+    <button id="new-event" class="touch-button" hidden>+ Event</button>
     <button id="frame-open" class="touch-button" hidden>Photo frame</button>
     <div id="clock">--:--</div>
     <div id="date"></div>
@@ -79,7 +80,7 @@
 </main>
 <main id="household-panel" hidden>
   <section id="agenda-view" class="household-view" hidden>
-    <header class="view-header"><h1>Upcoming events</h1></header>
+    <header class="view-header"><h1>Upcoming events</h1><button type="button" id="new-agenda-event" class="primary" hidden>+ Event</button></header>
     <div id="agenda-list" aria-live="polite"></div>
   </section>
   <section id="photos-view" class="household-view" hidden>
@@ -95,6 +96,11 @@
   </section>
   <section id="settings-view" class="household-view" hidden>
     <header class="view-header"><h1>Settings</h1></header>
+    <section id="google-panel" class="google-panel" hidden>
+      <h2>Google Calendar accounts</h2>
+      <p id="google-status" role="status"></p>
+      <div id="google-accounts"></div>
+    </section>
     <p id="settings-status" role="status"></p>
     <form id="settings-form" hidden>
       <fieldset>
@@ -130,7 +136,24 @@
   <h2 id="event-title"></h2>
   <p id="event-calendar"></p>
   <p id="event-when"></p>
+  <div id="google-event-actions" hidden>
+    <button type="button" id="edit-event" class="touch-button">Edit</button>
+    <button type="button" id="delete-event" class="touch-button">Delete</button>
+    <p id="event-action-status" role="status"></p>
+  </div>
   <form method="dialog"><button class="touch-button">Close</button></form>
+</dialog>
+<dialog id="google-event-dialog" aria-labelledby="google-event-heading">
+  <h2 id="google-event-heading">New event</h2>
+  <form id="google-event-form">
+    <label>Calendar<select id="google-event-calendar" required></select></label>
+    <label>Title<input id="google-event-title" maxlength="250" required></label>
+    <label class="check-line"><input id="google-event-all-day" type="checkbox"> All day</label>
+    <label>Starts<input id="google-event-start" required></label>
+    <label>Ends <span id="google-event-end-label"></span><input id="google-event-end" required></label>
+    <p id="google-event-status" role="status"></p>
+    <div class="event-editor-buttons"><button type="button" id="cancel-google-event" class="secondary">Cancel</button><button type="submit" class="primary" id="save-google-event">Save</button></div>
+  </form>
 </dialog>
 <button id="photo-frame" hidden aria-label="Exit photo frame">
   <img id="frame-photo" alt="">
@@ -142,6 +165,7 @@
 </button>
 <div id="sleep" hidden></div>
 <script src="household.js"></script>
+<script src="google.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

@@ -20,3 +20,5 @@ household-auth.json
 household-sessions.sqlite3*
 .homeboard-*
 node_modules/
+
+google-calendar.json

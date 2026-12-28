@@ -36,6 +36,7 @@ from homeboard_features import MAX_PHOTO_BYTES, PHOTO_TYPES, event_emoji, photo_
 from household_auth import COOKIE, SESSION_SECONDS, HouseholdAuth, write_private_json
 from household_settings import preferences, update_preferences
 from photo_upload import store_photo
+from google_calendar import GoogleCalendar, GoogleError
 
 ROOT = Path(__file__).parent
 STATIC = ROOT / "static"
@@ -105,6 +106,9 @@ def save_token(svc, tok):
         TOKENS_FILE.write_text(json.dumps(tokens, indent=2), encoding="utf-8")
 
 
+GOOGLE = GoogleCalendar(DATA_DIR, CONFIG.get("google_calendar", {}), lambda *a, **kw: http(*a, **kw))
+
+
 # ---------- calendar ----------
 
 def to_local(v):
@@ -149,6 +153,15 @@ def fetch_calendar():
                 })
         except Exception as e:  # one bad feed shouldn't blank the board
             errors.append(f"{feed.get('name') or 'Calendar'}: feed could not be loaded ({type(e).__name__})")
+    if CONFIG.get("auth", {}).get("enabled"):
+        try:
+            google_events, google_errors = GOOGLE.events(first, last)
+            for event in google_events:
+                event["emoji"] = event_emoji(event["title"], cfg.get("emoji_rules", []))
+            events.extend(google_events)
+            errors.extend(google_errors)
+        except GoogleError as e:
+            errors.append(str(e))
     events.sort(key=lambda e: (e["start"], e["title"]))
     return {"first": first.isoformat(), "weeks": cfg.get("weeks", 4), "events": events, "errors": errors}
 
@@ -782,6 +795,21 @@ class Handler(BaseHTTPRequestHandler):
                     kiosk = "?kiosk=1" if params.get("kiosk") == "1" else ("?kiosk=0" if params.get("kiosk") == "0" else "")
                     return self.redirect("/login.html?" + urllib.parse.urlencode({"next": "/" + kiosk}))
                 return self.send(401, {"error": "Sign in required."})
+            if path.startswith("/api/google") or path == "/auth/google/calendar/callback":
+                if not self.auth_enabled():
+                    return self.send(403, {"error":"Enable household sign-in to use Google Calendar."})
+                if path == "/api/google":
+                    return self.send(200, GOOGLE.status())
+                if path == "/api/google/calendars":
+                    return self.send(200, {"calendars":GOOGLE.calendars(params.get("account"))})
+                if path == "/auth/google/calendar/callback":
+                    try:
+                        GOOGLE.callback(params, AUTH.digest(self.session_token()))
+                        _cache.pop("cal", None)
+                        return self.redirect("/?view=settings&kiosk=0&google=connected")
+                    except GoogleError:
+                        return self.redirect("/?view=settings&kiosk=0&google=failed")
+                return self.send(404, {"error":"Not found."})
             if path == "/api/settings":
                 if not self.auth_enabled():
                     return self.send(403, {"error": "Enable household sign-in to edit settings."})
@@ -821,6 +849,8 @@ class Handler(BaseHTTPRequestHandler):
             if path.startswith("/auth/"):
                 return self.auth(path.split("/")[2], path.endswith("/callback"), params)
             return self.static(path)
+        except GoogleError as e:
+            return self.send(e.status, {"error":str(e)})
         except Exception as e:
             print(f"request failed: {type(e).__name__}", flush=True)
             return self.send(500, {"error": "Request failed."} if self.auth_enabled() else {"error": str(e)})
@@ -852,6 +882,32 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send(403, {"error": "Household sign-in is disabled."})
                 AUTH.revoke(self.session_token())
                 return self.send(200, {"ok": True}, headers={"Set-Cookie": self.session_cookie()})
+            if path.startswith("/api/google/"):
+                if not self.auth_enabled():
+                    return self.send(403, {"error":"Enable household sign-in to use Google Calendar."})
+                data = self.read_json()
+                if not isinstance(data,dict):
+                    raise GoogleError("Invalid request.")
+                account = data.get("account")
+                if path == "/api/google/connect":
+                    return self.send(200, {"url":GOOGLE.authorize_url(account, AUTH.digest(self.session_token()))})
+                if path == "/api/google/select":
+                    GOOGLE.select(account, data.get("calendars"))
+                elif path == "/api/google/disconnect":
+                    GOOGLE.disconnect(account)
+                elif path == "/api/google/event":
+                    action = data.get("action")
+                    if action not in ("create","update","delete"):
+                        raise GoogleError("Invalid event action.")
+                    event_id = data.get("eventId") if action != "create" else None
+                    if action != "create" and not isinstance(event_id,str):
+                        raise GoogleError("An event ID is required.")
+                    GOOGLE.mutate(account,data.get("calendarId"),event_id,data.get("etag"),
+                                  data.get("fields"),delete=action=="delete")
+                else:
+                    return self.send(404, {"error":"Not found."})
+                _cache.pop("cal", None)
+                return self.send(200, {"ok":True})
             if path == "/api/photos/upload":
                 if not self.auth_enabled():
                     return self.send(403, {"error": "Enable household sign-in to upload photos."})
@@ -867,6 +923,8 @@ class Handler(BaseHTTPRequestHandler):
                     _cache.pop("cal", None)
                     return self.send(200, preferences(CONFIG))
             return self.legacy_post()
+        except GoogleError as e:
+            return self.send(e.status, {"error":str(e)})
         except ValueError as e:
             return self.send(400, {"error": str(e)})
         except Exception as e:

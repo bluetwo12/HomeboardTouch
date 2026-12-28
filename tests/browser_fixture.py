@@ -1,5 +1,6 @@
 """Temporary mock server for browser smoke tests; never uses live credentials."""
-import json, os, sys, tempfile
+import json, os, sys, tempfile, time
+from urllib.parse import urlsplit
 from datetime import date, timedelta
 from pathlib import Path
 os.chdir(Path(__file__).resolve().parents[1])
@@ -10,14 +11,45 @@ with tempfile.TemporaryDirectory() as directory:
     config["calendar"]["feeds"]=[]
     config["auth"]={"enabled":True,"secure_cookie":True}
     config["display"]["screensaver"]={"enabled":False,"idle_seconds":10,"photo_seconds":5}
+    config["google_calendar"].update(client_id="mock-client",client_secret="mock-secret")
     (data/"config.json").write_text(json.dumps(config))
+    (data/"google-calendar.json").write_text(json.dumps({"me":{"identity":"mock@example.test","refresh_token":"fake-refresh",
+        "access_token":"fake-access","expires_at":time.time()+86400,
+        "selected":[{"id":"mock@example.test","name":"Mock Google","role":"owner","color":"#327bc3"}]}}))
     os.environ["HOMEBOARD_DATA_DIR"]=str(data)
     from household_auth import set_password
     set_password(data,"browser-test-password")
     import server
     start=date.today()
     end=start+timedelta(days=1)
-    server.fetch_calendar=lambda:{"first":start.isoformat(),"weeks":server.CONFIG["calendar"]["weeks"],"errors":[],"events":[{"title":"Book Club","emoji":"📚","calendar":"Family","color":"#33b679","start":start.isoformat(),"end":end.isoformat(),"startDate":start.isoformat(),"endDate":end.isoformat(),"allDay":True}]}
+    google_events={}
+    def fake_google(url,method="GET",headers=None,form=None,body=None):
+        path=urlsplit(url).path
+        if path.endswith("/calendarList"):
+            return 200,{"items":[{"id":"mock@example.test","summary":"Mock Google","primary":True,"accessRole":"owner"}]}
+        if path.endswith("/events"):
+            if method=="GET":
+                return 200,{"items":list(google_events.values())}
+            if method=="POST":
+                key=str(time.time_ns())
+                google_events[key]={"id":key,"etag":"v1","organizer":{"self":True},**body}
+                return 200,google_events[key]
+        if "/events/" in path:
+            key=path.rsplit("/",1)[-1]
+            if key not in google_events:
+                return 404,{}
+            if method=="GET":
+                return 200,google_events[key]
+            if method=="PATCH":
+                google_events[key].update(body)
+                google_events[key]["etag"]="v2"
+                return 200,google_events[key]
+            if method=="DELETE":
+                del google_events[key]
+                return 204,None
+        return 404,{}
+    server.GOOGLE.http=fake_google
+    server.fetch_calendar=lambda:{"first":start.isoformat(),"weeks":server.CONFIG["calendar"]["weeks"],"errors":[],"events":[{"title":"Book Club","emoji":"📚","calendar":"Family","color":"#33b679","start":start.isoformat(),"end":end.isoformat(),"startDate":start.isoformat(),"endDate":end.isoformat(),"allDay":True}]+server.GOOGLE.events(start,start+timedelta(days=7*server.CONFIG["calendar"]["weeks"]))[0]}
     server.fetch_weather=lambda:{"current":{"temperature_2m":60,"apparent_temperature":60,"weather_code":0,"is_day":True},"daily":{"time":[start.isoformat()],"sunrise":[start.isoformat()+"T07:00"],"weather_code":[0],"temperature_2m_max":[65],"temperature_2m_min":[45]}}
     server.fetch_fitbit=lambda:{"steps":5000,"goal":10000}
     server.fetch_spotify=lambda:{"playing":False,"item":None}

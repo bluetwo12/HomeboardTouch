@@ -74,13 +74,14 @@ class HouseholdHTTP(unittest.TestCase):
         self.assertEqual(status, 302)
         self.assertIn("/login.html?", headers["Location"])
         self.assertIn("kiosk%3D1", headers["Location"])
-        for path in ["/api/calendar", "/api/config", "/api/photos", "/api/settings", "/api/packages", "/api/weather", "/api/fitbit", "/api/spotify", "/auth/spotify", "/app.js", "/static/../config.json"]:
+        for path in ["/api/calendar", "/api/config", "/api/photos", "/api/settings", "/api/google", "/api/google/calendars?account=me", "/api/packages", "/api/weather", "/api/fitbit", "/api/spotify", "/auth/spotify", "/app.js", "/static/../config.json"]:
             with self.subTest(path=path):
                 self.assertEqual(self.request("GET", path)[0], 401)
         for path in ["/login.html", "/login.js", "/household.css", "/manifest.webmanifest", "/sw.js", "/icons/homeboard-192.png"]:
             self.assertEqual(self.request("GET", path)[0], 200)
         self.assertEqual(self.request("POST", "/api/photos/upload", b"photo", {"Content-Type":"image/jpeg"})[0], 401)
         self.assertEqual(self.request("POST", "/api/settings", {}, JSON_HEADERS)[0], 401)
+        self.assertEqual(self.request("POST", "/api/google/event", {}, JSON_HEADERS)[0], 401)
 
     def test_login_csrf_logout_and_expiry(self):
         self.assertEqual(self.request("POST", "/api/login", {"password":PASSWORD}, {"Content-Type":"application/json"})[0], 400)

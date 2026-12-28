@@ -28,6 +28,16 @@
     ]
   },
 
+  "google_calendar": {
+    "client_id": "",
+    "client_secret": "",
+    "redirect_uri": "http://127.0.0.1:8080/auth/google/calendar/callback",
+    "accounts": [
+      { "id": "me", "name": "Me", "color": "#367bc3" },
+      { "id": "partner", "name": "Partner", "color": "#c65e89" }
+    ]
+  },
+
   "weather": {
     "lat": 40.7128,
     "lon": -74.0060,

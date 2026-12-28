@@ -398,6 +398,6 @@ The development branch adds Docker-ready persistent data, touch-accessible
 calendar event details, configurable event emojis, and an optional local photo
 screensaver with clock. It also includes Calendar/Agenda/Photos/Settings navigation,
 optional household sign-in, protected settings, local phone photo uploads, and
-a network-only mobile PWA foundation. See [Unraid deployment](docs/UNRAID.md) and the
+a network-only mobile PWA foundation. See the [Google Calendar setup](docs/GOOGLE-CALENDAR.md) for connecting separate Google accounts and editing ordinary events. See [Unraid deployment](docs/UNRAID.md) and the
 [development roadmap](docs/ROADMAP.md). The original installation above remains
 supported; the existing `config.json` is compatible and new features are optional.

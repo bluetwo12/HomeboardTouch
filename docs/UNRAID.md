@@ -100,7 +100,7 @@ are not yet implemented.
 Use Settings → Automatic event emojis, or edit calendar.emoji_rules to customize the ordered, case-insensitive,
 whole-word keyword rules. The first match wins and the original calendar title
 on Google is never modified. Existing config files without rules remain
-unchanged. Calendar events can be opened by tapping them, but are not editable yet.
+unchanged. Legacy iCal events remain read-only. For two-way Google events, complete [Google Calendar setup](GOOGLE-CALENDAR.md).
 
 ## 5. Security and phone installation
 
@@ -144,8 +144,9 @@ For a rollback, stop the container and rebuild from main in a separate checkout;
 keep a private backup of the data directory. Original main expects the config
 and token files next to server.py (not /data) unless deployment is adapted.
 
-The household milestone passed eleven Python tests and JavaScript syntax checks.
+The latest development milestone passed sixteen Python tests and JavaScript syntax checks.
 Chromium browser smoke tests at 1366×768 and 390×844 verified sign-in, event
-details, agenda, settings save, phone-style photo upload, slideshow and sign-out.
+details, agenda, settings save, phone-style photo upload, slideshow and sign-out,
+plus Google calendar selection and event creation/edit/deletion against a mock provider.
 Docker deployment, physical device testing, and live provider integrations
 still require verification.

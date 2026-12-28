@@ -68,3 +68,17 @@
 #upload-status { width:100%; margin:0; overflow-wrap:anywhere; }
 .save-line { display:flex; align-items:center; flex-wrap:wrap; gap:12px; }
 .save-line p { margin:0; }
+.google-panel { border:1px solid var(--hh-line); background:var(--hh-surface); border-radius:12px; padding:18px; margin-bottom:20px; }
+.google-panel h2 { margin-top:0; }
+.google-account { border-top:1px solid var(--hh-line); padding:14px 0; overflow-wrap:anywhere; }
+.google-account button { margin:4px 8px 4px 0; }
+.google-calendar-row { display:flex; align-items:center; justify-content:space-between; gap:12px; border-top:1px solid var(--hh-line); }
+.google-calendar-row input[type="color"] { min-width:44px; height:44px; background:var(--hh-bg); border:1px solid var(--hh-line); border-radius:8px; }
+#google-event-dialog { width:min(90vw,460px); max-height:90dvh; overflow:auto; border:1px solid var(--hh-line); border-radius:14px; padding:20px; color:var(--hh-ink); background:var(--hh-surface); text-shadow:none; }
+#google-event-dialog::backdrop { background:#0009; }
+#google-event-form { display:grid; gap:12px; }
+#google-event-form input:not([type=checkbox]),#google-event-form select { display:block; width:100%; min-height:44px; padding:8px; margin-top:5px; background:var(--hh-bg); color:var(--hh-ink); border:1px solid var(--hh-line); border-radius:8px; font:inherit; color-scheme:dark; }
+.event-editor-buttons { display:flex; gap:12px; justify-content:flex-end; }
+#google-event-actions { display:flex; flex-wrap:wrap; gap:8px; }
+#event-action-status { width:100%; }
+@media(max-width:700px){ #new-event { grid-column:1/-1; } }

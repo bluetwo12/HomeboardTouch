@@ -48,7 +48,9 @@ async function initHousehold() {
   $("add-rule").addEventListener("click", () => addRule({emoji:"",keywords:[]}));
   $("setting-dim").addEventListener("input", showDim);
   $("settings-form").addEventListener("submit", saveSettings);
-  selectView("calendar");
+  initGoogleEvents();
+  refreshGoogleStatus().catch(console.warn);
+  selectView(new URLSearchParams(location.search).get("view") === "settings" ? "settings" : "calendar");
   return true;
 }
 
@@ -68,7 +70,7 @@ function selectView(name) {
   resetIdle();
   if (name === "agenda") renderAgenda();
   if (name === "photos") loadPhotoGallery(version);
-  if (name === "settings") loadSettings(version);
+  if (name === "settings") { loadSettings(version); loadGoogleSettings(version); }
 }
 
 function renderAgenda() {
