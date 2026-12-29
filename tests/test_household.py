@@ -348,16 +348,20 @@ class HouseholdHTTP(unittest.TestCase):
         self.app.CONFIG["display"].pop("weather_background",None)
         self.app.CONFIG["display"]["screensaver"].pop("mode",None)
         values=json.loads(self.request("GET","/api/settings",headers=headers)[2])
-        self.assertEqual(values["weather_background"],{"intensity":"subtle","speed":"slow","day_night":True})
+        self.assertEqual(values["weather_background"],{"intensity":"subtle","speed":"slow","day_night":True,"palette":"light"})
         self.assertEqual(values["screensaver"]["mode"],"photos")
         values["appearance"]["background_mode"]="weather"
-        values["weather_background"]={"intensity":"immersive","speed":"fast","day_night":False}
+        values["weather_background"]={"intensity":"immersive","speed":"fast","day_night":False,"palette":"dark"}
         values["screensaver"]["mode"]="weather"
         self.assertEqual(self.request("POST","/api/settings",values,headers)[0],200)
         saved=json.loads(self.request("GET","/api/config",headers=headers)[2])
         self.assertEqual(saved["background_mode"],"weather")
         self.assertEqual(saved["weather_background"],values["weather_background"])
         self.assertEqual(saved["screensaver"]["mode"],"weather")
+        values["weather_background"]["palette"]="invalid"
+        self.assertEqual(self.request("POST","/api/settings",values,headers)[0],400)
+        values["weather_background"]["palette"]="light"
+        self.assertEqual(self.request("POST","/api/settings",values,headers)[0],200)
         values["weather_background"]["speed"]="invalid"
         self.assertEqual(self.request("POST","/api/settings",values,headers)[0],400)
         values["weather_background"]["speed"]="slow"

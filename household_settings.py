@@ -5,7 +5,7 @@ THEMES = ("legacy", "charcoal", "warm", "midnight", "black", "system")
 ACCENTS = ("default", "mint", "blue", "amber", "rose", "violet")
 
 DEFAULT_SCREEN = {"enabled": False, "idle_seconds": 120, "photo_seconds": 20, "mode": "photos"}
-DEFAULT_WEATHER = {"intensity":"subtle", "speed":"slow", "day_night":True}
+DEFAULT_WEATHER = {"intensity":"subtle", "speed":"slow", "day_night":True, "palette":"light"}
 
 
 def preferences(config):
@@ -52,8 +52,8 @@ def update_preferences(config, data, backgrounds=()):
     weather = data["weather_background"]
     if not isinstance(weather,dict) or set(weather) != set(DEFAULT_WEATHER):
         raise ValueError("Invalid weather background settings.")
-    if weather["intensity"] not in ("subtle","moderate","immersive") or weather["speed"] not in ("slow","normal","fast") or type(weather["day_night"]) is not bool:
-        raise ValueError("Choose a supported weather intensity, speed and day/night setting.")
+    if weather["intensity"] not in ("subtle","moderate","immersive") or weather["speed"] not in ("slow","normal","fast") or type(weather["day_night"]) is not bool or weather["palette"] not in ("light","dark"):
+        raise ValueError("Choose a supported weather palette, intensity, speed and day/night setting.")
     screen = data["screensaver"]
     if not isinstance(screen, dict) or set(screen) != set(DEFAULT_SCREEN):
         raise ValueError("Invalid photo frame settings.")

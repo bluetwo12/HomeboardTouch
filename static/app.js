@@ -575,6 +575,7 @@ async function refreshDisplay() {
     document.documentElement.dataset.accent = cfg.accent || "default";
     document.documentElement.dataset.image = String(image);
     document.documentElement.dataset.backgroundMode = mode;
+    document.documentElement.dataset.weatherPalette = weatherBackgroundOptions(cfg.weather_background).palette;
     $("bg").style.backgroundImage = image ? `url("${cfg.background}")` : "";
     $("bg").style.setProperty("--dim", cfg.background_dim ?? 0.15);
     $("frame-open").hidden = !cfg.screensaver?.enabled;

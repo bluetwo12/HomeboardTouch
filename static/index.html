@@ -192,9 +192,10 @@
           <p>Uploaded backgrounds also appear in your household photo library.</p>
         </div>
         <div id="weather-background-settings" class="form-cols" hidden>
+          <label>Weather background style<select id="setting-weather-palette"><option value="light">Light (always)</option><option value="dark">Dark</option></select></label>
           <label>Weather intensity<select id="setting-weather-intensity"><option value="subtle">Subtle</option><option value="moderate">Moderate</option><option value="immersive">Immersive</option></select></label>
           <label>Animation speed<select id="setting-weather-speed"><option value="slow">Slow</option><option value="normal">Normal</option><option value="fast">Fast</option></select></label>
-          <label class="check-line"><input type="checkbox" id="setting-weather-day-night" checked> Follow daylight (off uses daytime palette)</label>
+          <label class="check-line"><input type="checkbox" id="setting-weather-day-night" checked> Follow daylight (light style stays light)</label>
         </div>
         <div class="appearance-preview" id="appearance-preview">
           <div id="weather-preview" class="weather-backdrop" aria-hidden="true" hidden></div>

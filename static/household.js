@@ -47,7 +47,7 @@ async function initHousehold() {
   $("photo-upload-form").addEventListener("submit", uploadPhotos);
   $("add-rule").addEventListener("click", () => addRule({emoji:"",keywords:[]}));
   $("setting-dim").addEventListener("input", showDim);
-  ["setting-theme","setting-accent","setting-background-mode","setting-background","setting-weather-intensity","setting-weather-speed","setting-weather-day-night","setting-frame-mode"].forEach(id =>
+  ["setting-theme","setting-accent","setting-background-mode","setting-background","setting-weather-palette","setting-weather-intensity","setting-weather-speed","setting-weather-day-night","setting-frame-mode"].forEach(id =>
     $(id).addEventListener("change", previewAppearance));
   $("upload-background").addEventListener("click", uploadBackground);
   $("settings-form").addEventListener("submit", saveSettings);
@@ -146,7 +146,7 @@ function showDim() {
 }
 
 function weatherFormOptions() {
-  return {intensity:$("setting-weather-intensity").value,
+  return {palette:$("setting-weather-palette").value, intensity:$("setting-weather-intensity").value,
     speed:$("setting-weather-speed").value, day_night:$("setting-weather-day-night").checked};
 }
 
@@ -161,6 +161,7 @@ function previewAppearance() {
   preview.style.backgroundImage = preview.dataset.image === "true"
     ? `linear-gradient(rgba(0,0,0,${$("setting-dim").value}),rgba(0,0,0,${$("setting-dim").value})),url("${$("setting-background").value}")` : "";
   preview.dataset.weather = String(weatherMode);
+  preview.dataset.weatherPalette = weatherFormOptions().palette;
   setWeatherBackdrop($("weather-preview"),weatherMode,weatherFormOptions(),wx?.current,Number($("setting-dim").value));
   $("weather-background-settings").hidden = !weatherMode && !weatherFrame;
   $("setting-photo-label").hidden = weatherFrame;
@@ -240,6 +241,7 @@ async function loadSettings(version) {
     $("setting-weather-animation").checked = data.animate_weather !== false;
     $("setting-dim").value = data.background_dim;
     const weather = weatherBackgroundOptions(data.weather_background);
+    $("setting-weather-palette").value = weather.palette;
     $("setting-weather-intensity").value = weather.intensity;
     $("setting-weather-speed").value = weather.speed;
     $("setting-weather-day-night").checked = weather.day_night;

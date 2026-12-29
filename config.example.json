@@ -13,7 +13,7 @@
     "show_spotify": true,
     "animate_weather": true,
     "background_dim": 0.15,
-    "weather_background": { "intensity": "subtle", "speed": "slow", "day_night": true },
+    "weather_background": { "intensity": "subtle", "speed": "slow", "day_night": true, "palette": "light" },
     "screensaver": { "mode": "photos", "enabled": false, "idle_seconds": 120, "photo_seconds": 20 }
   },
 

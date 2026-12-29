@@ -8,12 +8,14 @@ vm.runInContext(app.slice(app.indexOf("function weatherScene"),app.indexOf("func
 const run=code=>vm.runInContext(code,ctx);
 run('setWeatherBackdrop(target,true,{}, {weather_code:63,is_day:0})');
 assert.equal(target.dataset.kind,"rain");
+assert.equal(target.dataset.palette,"light");
 assert.equal(target.dataset.day,"false");
 assert.equal(target.lastElementChild.children.filter(x=>!x.hidden).length,12);
-run('setWeatherBackdrop(target,true,{intensity:"immersive",speed:"fast",day_night:false},{weather_code:73,is_day:0})');
+run('setWeatherBackdrop(target,true,{intensity:"immersive",speed:"fast",day_night:false,palette:"dark"},{weather_code:73,is_day:0})');
 assert.equal(target.dataset.day,"true");
 assert.equal(target.dataset.kind,"snow");
 assert.equal(target.dataset.speed,"fast");
+assert.equal(target.dataset.palette,"dark");
 assert.equal(target.lastElementChild.children.filter(x=>!x.hidden).length,36);
 assert.equal(target.children.length,5);
 run('setWeatherBackdrop(preview,true,{intensity:"immersive"},{weather_code:3,is_day:1})');

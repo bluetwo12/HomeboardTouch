@@ -105,9 +105,9 @@ mode. No additional weather requests or animation assets are downloaded.
 
 Select **Settings → Appearance → Animated weather** for a subtle full-screen
 weather background. Choose intensity (subtle, moderate or immersive), speed,
-day/night adaptation and dimming. Settings previews the current conditions.
-The palette stays dark for legibility; daytime is used when day/night adaptation
-is disabled. **Settings → Screensaver → Animated weather** is a separate style
+day/night adaptation, dimming and background style. Settings previews the current conditions.
+Light (always) is the default: a pale, neutral sky and dark text remain readable at night and during storms.
+Choose Dark to restore the original weather palette. Daylight adaptation changes sky details without darkening the light style. **Settings → Screensaver → Animated weather** is a separate style
 with a large clock, date and temperature and does not fetch slideshow photos.
 Both scenes use CSS and a maximum of 36 particles; older installations retain
 their existing background and slideshow. Reduced-motion preferences are honored.

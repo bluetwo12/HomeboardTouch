@@ -1,4 +1,4 @@
-/* Bounded, transform/opacity driven weather scenes. All colors remain dark enough for white calendar text. */
+/* Bounded, transform/opacity driven weather scenes. Light and dark palettes keep the calendar text legible. */
 .weather-backdrop {
   position:absolute; inset:0; container-type:size; isolation:isolate; overflow:hidden; border-radius:inherit;
   pointer-events:none; background:linear-gradient(145deg,#212832,#15191f 70%);
@@ -83,3 +83,38 @@ body.weather-off-calendar #weather-background { display:none; }
   .weather-backdrop * { animation:none !important; }
   .weather-backdrop .sky-particles i { top:var(--y); }
 }
+
+/* Bright neutral weather canvas: preserve weather motion even after sunset. */
+.weather-backdrop[data-palette="light"] {
+  background:linear-gradient(145deg,#f9fafb,#edf0f3 80%);
+  --sky-glow:#f2c66d9c; --sky-cloud:#8798a77a; --sky-particle:#426a8d;
+}
+.weather-backdrop[data-palette="light"][data-kind="clear"] { background:linear-gradient(145deg,#fff9ed,#f0f5fa 80%); }
+.weather-backdrop[data-palette="light"][data-kind="partly"] { background:linear-gradient(145deg,#f9faf7,#e8eff6 80%); }
+.weather-backdrop[data-palette="light"][data-kind="cloudy"] { background:linear-gradient(145deg,#f7f8fa,#e6eaf0 80%); }
+.weather-backdrop[data-palette="light"]:is([data-kind="drizzle"],[data-kind="rain"],[data-kind="ice"]) { background:linear-gradient(145deg,#f3f7fa,#e1ebf3 80%); --sky-cloud:#809bae85; }
+.weather-backdrop[data-palette="light"][data-kind="snow"] { background:linear-gradient(145deg,#fcfdff,#eaf1f9 80%); --sky-cloud:#9aacbf80; }
+.weather-backdrop[data-palette="light"][data-kind="fog"] { background:linear-gradient(145deg,#f9fbfa,#e7ecec 80%); --sky-cloud:#9aa8ad88; }
+.weather-backdrop[data-palette="light"][data-kind="storm"] { background:linear-gradient(145deg,#f3f2f8,#e2e6ef 80%); --sky-cloud:#8f91af94; --sky-particle:#53678d; }
+.weather-backdrop[data-palette="light"][data-day="false"] { --sky-glow:#a7bbdd95; --sky-particle:#597497; }
+.weather-backdrop[data-palette="light"][data-day="false"]:is([data-kind="clear"],[data-kind="partly"]) { background:linear-gradient(145deg,#f6f8fd,#e7edf8 80%); }
+/* Limit dimming on light backgrounds so the palette stays bright and readable. */
+.weather-backdrop[data-palette="light"]::after { background:rgba(0,0,0,calc(var(--weather-dim) * .20)); }
+.weather-backdrop[data-palette="light"] .sky-fog { background:radial-gradient(ellipse at 50% 58%,#9daeb577,transparent 60%); }
+.weather-backdrop[data-palette="light"] .sky-particles { opacity:calc(.28 + var(--weather-strength) * .72); }
+.weather-backdrop[data-palette="light"]:is([data-kind="snow"],[data-kind="ice"]) i { background:#fff; box-shadow:0 0 0 1px #7993af70; }
+.weather-backdrop[data-palette="light"][data-day="false"]:is([data-kind="clear"],[data-kind="partly"]) i { background:#7589ab; }
+html[data-background-mode="weather"][data-weather-palette="light"] #bg { background:#edf0f3; }
+html[data-background-mode="weather"][data-weather-palette="light"] #board {
+  --fg:#24313d; --muted:#526371; --line:#53687a38; --ring-track:#53687a40;
+  --hh-ink:#24313d; --hh-muted:#526371; --hh-surface:#ffffffc9; --hh-line:#53687a38;
+  color:var(--fg); text-shadow:none; color-scheme:light;
+}
+html[data-background-mode="weather"][data-weather-palette="light"] #side :is(#date,#clock,.steps-inner) { color:#24313d; text-shadow:none; }
+html[data-background-mode="weather"][data-weather-palette="light"] #board .day { color:#24313d; text-shadow:none; }
+html[data-background-mode="weather"][data-weather-palette="light"] #board .day.today .num span { color:#172532; }
+html[data-background-mode="weather"][data-weather-palette="light"] #steps circle { fill:transparent; }
+html[data-background-mode="weather"][data-weather-palette="light"] #board .touch-button { background:#ffffffc9; color:#24313d; border-color:#53687a38; }
+#appearance-preview[data-weather="true"][data-weather-palette="light"] { color:#24313d; text-shadow:none; }
+#photo-frame[data-mode="weather"] #frame-weather[data-palette="light"] ~ .frame-overlay { color:#24313d; text-shadow:none; }
+#photo-frame[data-mode="weather"] #frame-weather[data-palette="light"] ~ .frame-overlay ~ .frame-hint { color:#526371; }

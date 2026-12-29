@@ -6,7 +6,8 @@ function weatherBackgroundOptions(value={}) {
   return {
     intensity: Object.hasOwn(WEATHER_PARTICLE_COUNTS,value.intensity) ? value.intensity : "subtle",
     speed: ["slow","normal","fast"].includes(value.speed) ? value.speed : "slow",
-    day_night: value.day_night !== false
+    day_night: value.day_night !== false,
+    palette: value.palette === "dark" ? "dark" : "light"
   };
 }
 function setWeatherBackdrop(target, enabled, options, current, dim=0.15) {
@@ -15,6 +16,7 @@ function setWeatherBackdrop(target, enabled, options, current, dim=0.15) {
   const settings = weatherBackgroundOptions(options);
   const scene = weatherScene(current?.weather_code, current?.is_day);
   target.dataset.kind = scene.kind;
+  target.dataset.palette = settings.palette;
   target.dataset.day = String(!settings.day_night || scene.day);
   target.dataset.intensity = settings.intensity;
   target.dataset.speed = settings.speed;
