@@ -270,22 +270,21 @@ class HouseholdHTTP(unittest.TestCase):
 
     def test_optional_widgets_disable_provider_requests_and_preserve_credentials(self):
         headers=self.login()
-        for key in ("show_steps","show_spotify"):
-            self.app.CONFIG["display"].pop(key,None)
-        values=json.loads(self.request("GET","/api/settings",headers=headers)[2])
-        self.assertIs(values["show_steps"],True)
-        self.assertIs(values["show_spotify"],True)
-        values["show_steps"]="false"
-        self.assertEqual(self.request("POST","/api/settings",values,headers)[0],400)
-        values.update(show_steps=False,show_spotify=False)
-        self.assertEqual(self.request("POST","/api/settings",values,headers)[0],200)
+        settings=json.loads(self.request("GET","/api/settings",headers=headers)[2])
+        self.assertNotIn("show_steps",settings)
+        self.assertNotIn("show_spotify",settings)
+        layout=json.loads(self.request("GET","/api/family",headers=headers)[2])["layout"]
+        for item in layout:
+            if item["id"] in ("steps","spotify"):
+                self.assertTrue(item["visible"])
+                item["visible"]=False
+        self.assertEqual(self.request("POST","/api/family",{"action":"layout","layout":layout},headers)[0],200)
         saved=json.loads((self.root/"config.json").read_text())
-        self.assertIs(saved["display"]["show_steps"],False)
-        self.assertIs(saved["display"]["show_spotify"],False)
         self.assertEqual(saved["fitbit"]["client_secret"],"private-fixture")
         public=json.loads(self.request("GET","/api/config",headers=headers)[2])
         self.assertIs(public["show_steps"],False)
         self.assertIs(public["show_spotify"],False)
+        self.assertEqual(public["dashboard_layout"],layout)
         with patch.object(self.app,"fetch_fitbit") as fitbit, patch.object(self.app,"fetch_spotify") as spotify, patch.object(self.app,"api") as api:
             for path in ("/api/fitbit","/api/spotify"):
                 self.assertEqual(json.loads(self.request("GET",path,headers=headers)[2]),{"disabled":True})
@@ -293,8 +292,10 @@ class HouseholdHTTP(unittest.TestCase):
             fitbit.assert_not_called()
             spotify.assert_not_called()
             api.assert_not_called()
-        values.update(show_steps=True,show_spotify=True)
-        self.assertEqual(self.request("POST","/api/settings",values,headers)[0],200)
+        for item in layout:
+            if item["id"] in ("steps","spotify"):
+                item["visible"]=True
+        self.assertEqual(self.request("POST","/api/family",{"action":"layout","layout":layout},headers)[0],200)
         with patch.object(self.app,"fetch_fitbit",return_value={"steps":5000,"goal":10000}), patch.object(self.app,"fetch_spotify",return_value={"playing":False,"item":None}):
             self.assertEqual(json.loads(self.request("GET","/api/fitbit",headers=headers)[2])["steps"],5000)
             self.assertEqual(json.loads(self.request("GET","/api/spotify",headers=headers)[2])["playing"],False)

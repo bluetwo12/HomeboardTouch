@@ -55,7 +55,7 @@ TOKENS_FILE = DATA_DIR / "tokens.json"
 PHOTOS_DIR = DATA_DIR / "photos"
 RECIPES = RecipeStore(DATA_DIR)
 MEALS = MealStore(RECIPES)
-FAMILY = FamilyStore(DATA_DIR)
+FAMILY = FamilyStore(DATA_DIR, CONFIG.get("display", {}))
 _voice_slot = threading.BoundedSemaphore(1)
 VIDEO = VideoJobs(CONFIG.get("recipe_ai", {}))
 PORT = CONFIG.get("port", 8080)
@@ -893,7 +893,10 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send(403, {"error":"Enable household sign-in for family tools."})
                 return self.send(200, FAMILY.get())
             if path == "/api/config":
-                return self.send(200, CONFIG.get("display", {}))
+                layout=FAMILY.layout()
+                visible={item["id"]:item["visible"] for item in layout}
+                return self.send(200, {**CONFIG.get("display", {}), "dashboard_layout":layout,
+                                       "show_steps":visible["steps"], "show_spotify":visible["spotify"]})
             if path == "/api/calendar":
                 today = date.today()
                 selected = parse_calendar_month(params["month"], today) if "month" in params else None
@@ -916,11 +919,11 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/weather":
                 return self.send(200, cached("wx", 15 * 60, fetch_weather))
             if path == "/api/fitbit":
-                if CONFIG.get("display", {}).get("show_steps") is False:
+                if not FAMILY.widget_visible("steps"):
                     return self.send(200, {"disabled": True})
                 return self.send(200, cached("fitbit", 5 * 60, fetch_fitbit))
             if path == "/api/spotify":
-                if CONFIG.get("display", {}).get("show_spotify") is False:
+                if not FAMILY.widget_visible("spotify"):
                     return self.send(200, {"disabled": True})
                 return self.send(200, fetch_spotify())
             if path == "/api/packages":
@@ -1170,8 +1173,8 @@ class Handler(BaseHTTPRequestHandler):
     def legacy_post(self):
         parts = self.path.strip("/").split("/")
         if len(parts) == 3 and parts[:2] == ["api", "spotify"] and parts[2] in SPOTIFY_ACTIONS:
-            if CONFIG.get("display", {}).get("show_spotify") is False:
-                return self.send(403, {"error":"Spotify is disabled in display settings."})
+            if not FAMILY.widget_visible("spotify"):
+                return self.send(403, {"error":"Spotify is disabled in dashboard settings."})
             method, ep = SPOTIFY_ACTIONS[parts[2]]
             status, data = api("spotify", f"https://api.spotify.com/v1/me/player/{ep}", method)
             return self.send(200 if status < 300 else status, data or {"ok": True})

@@ -561,6 +561,7 @@ async function refreshDisplay() {
     updateWeatherMotion();
     $("steps").hidden = cfg.show_steps === false;
     $("spotify").hidden = cfg.show_spotify === false;
+    applyFamilyLayout(cfg.dashboard_layout);
     if (stepsWereHidden && cfg.show_steps !== false) {
       delete last.fitbit;
       loadFitbit();

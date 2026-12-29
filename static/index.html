@@ -114,10 +114,6 @@
     <header class="view-header"><h1>Family</h1><button type="button" class="primary" id="family-new">+ Add</button></header>
     <p id="family-status" role="status"></p>
     <div id="family-lists"></div>
-    <section class="family-layout" id="family-layout-section">
-      <h2>Dashboard widgets</h2><p>Choose visibility, order, and size. Changes apply to the household display.</p>
-      <div id="family-layout"></div><button type="button" class="primary" id="family-layout-save">Save layout</button>
-    </section>
   </section>
   <section id="photos-view" class="household-view" hidden>
     <header class="view-header"><h1>Photos</h1><button type="button" id="photo-preview" class="primary" hidden>Play slideshow</button></header>
@@ -168,6 +164,11 @@
       <p id="google-status" role="status"></p>
       <div id="google-accounts"></div>
     </section>
+    <section class="family-layout" id="family-layout-section" hidden>
+      <h2>Dashboard widgets</h2><p>Show, hide, resize, and reorder the widgets on the calendar dashboard.</p>
+      <div id="family-layout"></div><button type="button" class="primary" id="family-layout-save" disabled>Save layout</button>
+      <p id="family-layout-status" role="status"></p>
+    </section>
     <p id="settings-status" role="status"></p>
     <form id="settings-form" hidden>
       <fieldset>
@@ -208,8 +209,6 @@
       <fieldset>
         <legend>Display</legend>
         <label class="check-line"><input type="checkbox" id="setting-clock"> 24-hour clock</label>
-        <label class="check-line"><input type="checkbox" id="setting-steps"> Show step counter</label>
-        <label class="check-line"><input type="checkbox" id="setting-spotify"> Show Spotify controls</label>
         <label class="check-line"><input type="checkbox" id="setting-weather-animation"> Animate current weather</label>
       </fieldset>
       <fieldset>

@@ -32,19 +32,36 @@ def period(today, recurrence):
 
 
 class FamilyStore:
-    def __init__(self, root):
+    def __init__(self, root, legacy_display=None):
         self.path=Path(root)/"family.json"
         self.lock=threading.RLock()
+        self.legacy_display=dict(legacy_display or {})
 
     def load(self):
         initial={k:[] for k in KINDS}
         initial["layout"]=copy.deepcopy(DEFAULT_LAYOUT)
         if self.path.exists():
             initial.update(json.loads(self.path.read_text(encoding="utf-8")))
+        # Migrate the old Display switches into the single dashboard layout.
+        # Keep either old hide setting effective until the user changes the layout.
+        if not initial.get("layout_visibility_migrated"):
+            for widget in initial["layout"]:
+                key={"steps":"show_steps","spotify":"show_spotify"}.get(widget["id"])
+                if key and self.legacy_display.get(key) is False:
+                    widget["visible"]=False
+            initial["layout_visibility_migrated"]=True
         return initial
+
+    def layout(self):
+        with self.lock:
+            return copy.deepcopy(self.load()["layout"])
+
+    def widget_visible(self, widget_id):
+        return next((item["visible"] for item in self.layout() if item["id"]==widget_id),True)
 
     def view(self, data, today):
         result=copy.deepcopy(data)
+        result.pop("layout_visibility_migrated",None)
         for task in result["tasks"]:
             task["done"]=task.get("completed_period")==period(today,task["recurrence"])
         result["today"]=today.isoformat()

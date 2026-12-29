@@ -16,9 +16,9 @@ function familyCalendarColor(event) {
   return selected?.color || (matches.length===1?matches[0].color:event.color);
 }
 function familyWidget(id) { return $(id==="clock"?"clock-widget":id); }
-function applyFamilyLayout() {
-  if (!familyData) return;
-  for(const item of familyData.layout) {
+function applyFamilyLayout(layout) {
+  if (!Array.isArray(layout)) return;
+  for(const item of layout) {
     const node = familyWidget(item.id);
     if (!node) continue;
     node.classList.toggle("widget-disabled",!item.visible);
@@ -62,6 +62,7 @@ function renderFamilyLayout() {
   if (!layoutDraft) return;
   layoutDraft.forEach((widget,index)=>{
     const row=el("div","widget-row"),label=el("label","check-line"),check=el("input");
+    row.dataset.widget=widget.id;
     check.type="checkbox";check.checked=widget.visible;check.onchange=()=>widget.visible=check.checked;
     label.append(check,widgetNames[widget.id]||widget.id);
     const size=el("select");size.setAttribute("aria-label","Size of "+widgetNames[widget.id]);
@@ -110,18 +111,29 @@ function renderFamily() {
   }
 }
 function acceptFamily(data) {
-  familyData=data;renderFamilyFilter();applyFamilyLayout();renderFamilySummary();
+  familyData=data;renderFamilyFilter();renderFamilySummary();
   if(activeView==="family")renderFamily();
   if(cal)renderCalendar();
 }
-async function loadFamily(editLayout=false) {
+async function loadDashboardLayout(version=viewVersion) {
+  if(!sessionInfo.authenticated)return;
+  $("family-layout-section").hidden=false;
+  $("family-layout-save").disabled=true;
+  $("family-layout-status").textContent="Loading dashboard layout…";
+  try {
+    const data=await requestJSON("/api/family");
+    if(version!==viewVersion||activeView!=="settings")return;
+    layoutDraft=JSON.parse(JSON.stringify(data.layout));renderFamilyLayout();
+    $("family-layout-save").disabled=false;$("family-layout-status").textContent="";
+  }catch(e){if(version===viewVersion)$("family-layout-status").textContent=e.message;}
+}
+async function loadFamily() {
   if(!sessionInfo.authenticated||familyBusy)return;
   const seq=++familyRequest;
   try {
     const data=await requestJSON("/api/family");
     if(familyBusy||seq!==familyRequest)return;
     if(JSON.stringify(data)!==JSON.stringify(familyData))acceptFamily(data);
-    if(editLayout){layoutDraft=JSON.parse(JSON.stringify(data.layout));renderFamilyLayout();}
     if(activeView==="family")$("family-status").textContent="";
   }catch(e){if(activeView==="family")$("family-status").textContent=e.message;}
 }
@@ -267,7 +279,16 @@ function initFamily(){
   $("family-kind").onchange=editFamilyFields;$("family-form").onsubmit=submitFamily;
   $("family-cancel").onclick=()=>$("family-editor").close();
   $("family-calendar-filter").onchange=e=>{familyFilter=e.target.value;renderCalendar();};
-  $("family-layout-save").onclick=()=>familyChange({action:"layout",layout:layoutDraft});
+  $("family-layout-save").onclick=async()=>{
+    const button=$("family-layout-save"),status=$("family-layout-status");
+    if(!layoutDraft)return;
+    button.disabled=true;status.textContent="Saving…";
+    try{
+      await familyChange({action:"layout",layout:layoutDraft},true);
+      await refreshDisplay();status.textContent="Layout saved.";
+    }catch(e){status.textContent=e.message;}
+    finally{button.disabled=false;}
+  };
   $("timer-open").onclick=$("timer-widget-open").onclick=()=>{enableTimerAudio();$("timer-dialog").showModal();};
   $("timer-close").onclick=()=>$("timer-dialog").close();
   $("timer-cancel").onclick=()=>{kitchenTimer=null;timerRang=false;saveTimer();updateKitchenTimer();};

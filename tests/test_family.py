@@ -31,6 +31,26 @@ class FamilyTests(unittest.TestCase):
             with self.assertRaises(ValueError):store.mutate({"action":"save","kind":"tasks","item":{"title":"Invalid","category":"medication","list":"Health"}})
         self.assertEqual(period(date(2026,12,30),"weekly"),"2026-12-28")
         self.assertEqual(period(date(2026,12,30),"monthly"),"2026-12")
+    def test_legacy_widget_switches_migrate_once(self):
+        import json
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as root:
+            layout=[dict(item) for item in DEFAULT_LAYOUT]
+            next(item for item in layout if item["id"]=="spotify")["visible"]=False
+            Path(root,"family.json").write_text(json.dumps({"layout":layout}))
+            legacy={"show_steps":False,"show_spotify":True}
+            store=FamilyStore(root,legacy)
+            self.assertFalse(store.widget_visible("steps"))
+            self.assertFalse(store.widget_visible("spotify"))
+            updated=store.layout()
+            for item in updated:
+                if item["id"] in ("steps","spotify"): item["visible"]=True
+            store.mutate({"action":"layout","layout":updated})
+            restarted=FamilyStore(root,legacy)
+            self.assertTrue(restarted.widget_visible("steps"))
+            self.assertTrue(restarted.widget_visible("spotify"))
+            self.assertNotIn("layout_visibility_migrated",restarted.get())
+
     def test_cross_calendar_deduplication_is_display_only(self):
         base={"title":"Christmas Eve","allDay":True,"startDate":"2026-12-24","endDate":"2026-12-25"}
         a={**base,"calendar":"Holidays","color":"#123456"}

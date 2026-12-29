@@ -91,10 +91,7 @@ uploads and also appear in the shared photo library. The setting is shared
 across household devices; Match device follows each device’s color preference.
 Changes apply on save without rebuilding Docker.
 
-**Settings → Display** has separate Show step counter and Show Spotify controls
-switches. Turn either off to remove that widget and stop its provider polling.
-Credentials and playback configuration are retained; re-enable the switch to
-restore the widget. Both default to on for existing installations.
+**Settings → Dashboard widgets** is the single place to show, hide, resize and reorder sidebar widgets. Hiding Steps or Spotify also stops its provider polling. Credentials and playback configuration remain intact. Existing legacy Display switches are migrated into this layout, preserving previously hidden widgets.
 
 **Settings → Display → Animate current weather** is on by default. The current
 weather card shows locally rendered sun/moon, cloud, fog, rain, ice, snow and
@@ -209,9 +206,9 @@ still require verification.
   different calendars. A writable Google event is preferred when a duplicate is
   found. Source events are never deleted or modified by deduplication. Disable
   this option if two truly separate events intentionally have the same details.
-- The Family page has a dashboard layout editor for visibility, sidebar order,
-  and compact/normal/large widget sizing. Existing display/provider switches
-  still control whether Fitbit and Spotify are enabled.
+- Settings → Dashboard widgets controls visibility, sidebar order, and
+  compact/normal/large sizing. Steps and Spotify visibility also controls their
+  provider requests.
 - The global **+ Add** menu opens the appropriate quick-entry form, including
   Google calendar events and current-week groceries.
 - The **Timer** button starts a kitchen countdown with an on-screen and short

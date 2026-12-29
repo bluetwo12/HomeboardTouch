@@ -81,8 +81,8 @@ function selectView(name) {
   if (name === "meals") loadMeals(version);
   if (name === "groceries") loadGroceries(version);
   if (name === "photos") loadPhotoGallery(version);
-  if (name === "family") loadFamily(true);
-  if (name === "settings") { loadSettings(version); loadGoogleSettings(version); }
+  if (name === "family") loadFamily();
+  if (name === "settings") { loadSettings(version); loadGoogleSettings(version); loadDashboardLayout(version); }
 }
 
 function renderAgenda() {
@@ -236,8 +236,6 @@ async function loadSettings(version) {
     backgroundOptions(data.appearance.background,photos);
     $("background-upload-status").textContent = "";
     $("setting-clock").checked = data.clock_24h;
-    $("setting-steps").checked = data.show_steps !== false;
-    $("setting-spotify").checked = data.show_spotify !== false;
     $("setting-weather-animation").checked = data.animate_weather !== false;
     $("setting-dim").value = data.background_dim;
     const weather = weatherBackgroundOptions(data.weather_background);
@@ -268,8 +266,6 @@ async function saveSettings(event) {
     appearance:{theme:$("setting-theme").value,accent:$("setting-accent").value,
       background_mode:$("setting-background-mode").value,background:$("setting-background").value},
     clock_24h:$("setting-clock").checked,
-    show_steps:$("setting-steps").checked,
-    show_spotify:$("setting-spotify").checked,
     animate_weather:$("setting-weather-animation").checked,
     background_dim:Number($("setting-dim").value),
     weather_background:weatherFormOptions(),

@@ -20,8 +20,6 @@ def preferences(config):
         },
         "weather_background": {**DEFAULT_WEATHER, **{k:v for k,v in display.get("weather_background",{}).items() if k in DEFAULT_WEATHER}},
         "clock_24h": display.get("clock_24h", True),
-        "show_steps": display.get("show_steps", True),
-        "show_spotify": display.get("show_spotify", True),
         "animate_weather": display.get("animate_weather", True),
         "background_dim": display.get("background_dim", 0.15),
         "screensaver": {**DEFAULT_SCREEN, **{k: v for k, v in display.get("screensaver", {}).items() if k in DEFAULT_SCREEN}},
@@ -61,7 +59,7 @@ def update_preferences(config, data, backgrounds=()):
         raise ValueError("Choose a photo or animated weather screensaver.")
     if type(data["clock_24h"]) is not bool or type(screen["enabled"]) is not bool:
         raise ValueError("Clock and photo frame switches must be true or false.")
-    if any(type(data[key]) is not bool for key in ("show_steps","show_spotify","animate_weather","calendar_deduplicate")):
+    if any(type(data[key]) is not bool for key in ("animate_weather","calendar_deduplicate")):
         raise ValueError("Widget switches must be true or false.")
     dim = data["background_dim"]
     if type(dim) not in (int, float) or not 0 <= dim <= 0.9:
@@ -98,7 +96,6 @@ def update_preferences(config, data, backgrounds=()):
     display = updated.setdefault("display", {})
     display.update(appearance)
     display.update(clock_24h=data["clock_24h"], background_dim=dim,
-                   show_steps=data["show_steps"], show_spotify=data["show_spotify"],
                    animate_weather=data["animate_weather"], weather_background=weather,
                    calendar_return_minutes=data["calendar_return_minutes"],
                    screensaver={**display.get("screensaver", {}), **screen})
