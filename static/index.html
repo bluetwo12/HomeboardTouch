@@ -76,7 +76,7 @@
           <span class="wx-fog"><i></i><i></i><i></i></span><span class="wx-bolt"></span>
         </div>
       </div>
-      <div class="now-details"><span id="weather-condition"></span><span id="feels"></span></div>
+      <div class="now-details"><span id="weather-condition"></span><span id="feels"></span><button type="button" id="radar-open" class="secondary" aria-haspopup="dialog">Radar</button></div>
     </div>
 
     <div id="astro" class="card">
@@ -378,6 +378,25 @@
     <div class="event-editor-buttons"><button type="button" id="cancel-google-event" class="secondary">Cancel</button><button type="submit" class="primary" id="save-google-event">Save</button></div>
   </form>
 </dialog>
+<dialog id="weather-radar-dialog" class="family-dialog" aria-labelledby="weather-radar-title">
+  <div class="radar-toolbar">
+    <h2 id="weather-radar-title">Weather radar</h2>
+    <form method="dialog"><button type="submit" class="secondary">Close</button></form>
+  </div>
+  <div class="radar-controls">
+    <label>Radar area<select id="radar-area">
+      <option value="SOUTHEAST">Southeast US</option>
+      <option value="KCAE">Columbia, SC (KCAE)</option>
+      <option value="KLTX">Wilmington area (KLTX)</option>
+      <option value="CONUS">Continental US</option>
+    </select></label>
+    <button type="button" id="radar-animation" class="secondary" aria-pressed="true">Loop</button>
+    <button type="button" id="radar-refresh" class="secondary">Refresh</button>
+  </div>
+  <img id="radar-image" alt="NOAA precipitation radar" referrerpolicy="no-referrer" hidden>
+  <p id="radar-status" role="status"></p>
+  <div class="radar-footer"><span>NOAA / National Weather Service · Observed radar</span><a href="https://radar.weather.gov/" target="_blank" rel="noopener noreferrer">Open interactive radar ↗</a></div>
+</dialog>
 <dialog id="family-editor" class="family-dialog">
   <form id="family-form">
     <h2>Add or edit household item</h2>
@@ -429,6 +448,7 @@
 <script src="recipes.js"></script>
 <script src="meals.js"></script>
 <script src="weather-background.js"></script>
+<script src="weather-radar.js"></script>
 <script src="family.js"></script>
 <script src="app.js"></script>
 </body>

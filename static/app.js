@@ -380,6 +380,7 @@ $("frame-photo").addEventListener("error", () => $("frame-photo").removeAttribut
 async function startFrame() {
   if (!cfg.screensaver?.enabled || asleep || !frame.hidden) return;
   if ($("event-dialog").open) { resetIdle(); return; }
+  if ($("weather-radar-dialog").open) $("weather-radar-dialog").close();
   const session = ++frameSession;
   frame.dataset.mode = cfg.screensaver.mode === "weather" ? "weather" : "photos";
   frame.hidden = false;
@@ -540,7 +541,10 @@ async function loadSleep() {
     asleep = data.asleep;
     $("sleep").hidden = !asleep;
     document.body.classList.toggle("weather-paused-sleep",asleep);
-    if (asleep) stopFrame();
+    if (asleep) {
+      $("weather-radar-dialog").close();
+      stopFrame();
+    }
     else resetIdle();
     if (!asleep) { loadCalendar(true); loadWeather(true); loadFitbit(); loadSpotify(); loadPackages(); }
   } catch (e) { console.warn(e); }
@@ -602,6 +606,7 @@ async function refreshDisplay() {
   }
   await refreshDisplay();
   setupFrame();
+  setupWeatherRadar();
   setupMonthNavigation();
   tick();
   setInterval(tick, 1000);

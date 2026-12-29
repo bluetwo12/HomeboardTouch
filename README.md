@@ -31,7 +31,7 @@ Then edit `config.json`:
 |---|---|
 | `display.background` | Put an image in `static/backgrounds/` and point this at it. `background_dim` (0–1) darkens it so text stays readable. |
 | `calendar.feeds` | One entry per calendar: `name`, a `color`, and its iCal URL (see below). `weeks` is how many rows to show. |
-| `weather` | Your `lat`/`lon` (right-click a spot in Google Maps to copy them). `units` is `fahrenheit` or `celsius`. Weather comes from Open-Meteo, which needs no API key. |
+| `weather` | Your `lat`/`lon` (right-click a spot in Google Maps to copy them). `units` is `fahrenheit` or `celsius`. Weather comes from Open-Meteo, which needs no API key. The current conditions, calendar forecast and weather animations share this location. |
 | `fitbit` / `spotify` | Developer app credentials (see step 3). `fitbit.goal` is your daily step goal for the ring; `0` means 10,000. |
 | `packages` | Your Gmail address and an app password, to show package deliveries (see [Package deliveries](#package-deliveries)). Leave them empty to hide the panel. |
 | `sleep` | When the Pi's screen turns off overnight (see [Sleep schedule](#sleep-schedule)). |
@@ -405,3 +405,7 @@ supported; the existing `config.json` is compatible and new features are optiona
 The development branch also includes a private recipe library and optional local video/caption extraction, social video link imports, and a PWA share target. See [Recipes and local AI setup](docs/RECIPES.md).
 
 Plan meals, see them in the household calendar and share a weekly shopping checklist: [Meals and groceries](docs/MEALS.md).
+
+### Weather radar
+
+Tap **Radar** on the weather card to view observed NOAA/NWS radar, with Southeast US (default), Columbia SC, Wilmington-area and continental US views, an animated loop or latest still image, and an interactive NWS radar link. Images refresh every five minutes only while the dialog is open and visible. No new API key or Docker container is needed; the browser must be able to reach radar.weather.gov. Forecasts still come from Open-Meteo. Radar areas are selectable, not automatically inferred from the configured coordinates.
