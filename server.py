@@ -43,6 +43,7 @@ from recipe_video import VideoJobs, MAX_VIDEO
 from recipe_links import first_url, import_link, platform
 from meal_planning import MealStore, day
 from family import FamilyStore
+import walmart_search
 from recipe_video import local_post
 import uuid
 
@@ -848,7 +849,7 @@ class Handler(BaseHTTPRequestHandler):
                 if path == "/api/meals/detail":
                     return self.send(200, MEALS.get(params.get("id")))
                 if path == "/api/groceries":
-                    return self.send(200, {**MEALS.grocery(week), "currentWeek":current_week, "aiEnabled":VIDEO.enabled()})
+                    return self.send(200, {**MEALS.grocery(week), "currentWeek":current_week, "aiEnabled":VIDEO.enabled(), "walmartSearchEnabled":walmart_search.enabled(CONFIG.get("walmart_search",{}))})
                 if path == "/api/groceries/job":
                     return self.send(200, VIDEO.get(params.get("id")))
                 return self.send(404, {"error":"Not found."})
@@ -1023,7 +1024,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send(404, {"error":"Not found."})
                 invalidate_calendar()
                 return self.send(200, {"ok":True})
-            if path.startswith("/api/meals/") or path in ("/api/groceries", "/api/groceries/scan"):
+            if path.startswith("/api/meals/") or path in ("/api/groceries", "/api/groceries/scan", "/api/groceries/walmart-search"):
                 if not self.signed_in():
                     return self.send(403, {"error":"Enable household sign-in to use meal planning."})
                 if path == "/api/groceries/scan":
@@ -1036,8 +1037,17 @@ class Handler(BaseHTTPRequestHandler):
                 if path == "/api/meals/delete":
                     MEALS.delete(data.get("id"))
                     return self.send(200, {"ok":True})
+                if path == "/api/groceries/walmart-search":
+                    items=MEALS.grocery(data.get("week"))["items"]
+                    item=next((item for item in items if item["id"]==data.get("id") and item["state"]=="needed"),None)
+                    if item is None:
+                        raise ValueError("That grocery is no longer on the needed list.")
+                    return self.send(200,{"products":walmart_search.search(CONFIG.get("walmart_search",{}),item["walmartQuery"])})
                 if path == "/api/groceries":
-                    return self.send(200, MEALS.grocery_change(data.get("week"),data))
+                    result=MEALS.grocery_change(data.get("week"),data)
+                    if "items" in result:
+                        result["walmartSearchEnabled"]=walmart_search.enabled(CONFIG.get("walmart_search",{}))
+                    return self.send(200,result)
                 return self.send(404, {"error":"Not found."})
             if path.startswith("/api/recipes/"):
                 if not self.signed_in():

@@ -225,3 +225,17 @@ still require verification.
   confirm the timer or grocery/task entry. A hands-free wake word is not yet
   implemented. For a kitchen kiosk use a USB microphone or a microphone-equipped
   USB speakerphone; wake-word detection can later run locally on the Pi.
+
+## Optional Walmart product search
+
+Run a local SearXNG service with JSON enabled (`search.formats` contains `html`
+and `json`). Set `walmart_search.searxng_url` in the private `/data/config.json`
+to the reachable base URL, e.g. `http://192.168.1.123:9119`, and restart HomeBoard.
+Do not expose SearXNG publicly. Open Groceries → Shop Walmart → Find matches to
+look up selected, unmatched groceries sequentially. Select from up to three
+validated Walmart product URLs; remembered products are skipped unless you
+choose Find alternatives. Search sends grocery names to SearXNG and its configured
+search engines. Search results do not verify prices, package counts, availability
+or fulfillment location. Check these on Walmart before checkout. Manual product
+links and numeric IDs still work without SearXNG. No Walmart affiliate API or
+direct Walmart scraping is used by this lookup.

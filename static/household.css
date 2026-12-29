@@ -239,3 +239,6 @@ html[data-theme]:not([data-theme="legacy"]) #navigation button:focus-visible,htm
 #recipe-import-progress { width:100%; accent-color:var(--accent); }
 .recipe-dialog details { margin:12px 0; }
 .recipe-dialog summary { cursor:pointer; }
+
+.walmart-candidates { min-width:0; width:100%; max-width:100%; }
+.walmart-search-status:empty { display:none; }

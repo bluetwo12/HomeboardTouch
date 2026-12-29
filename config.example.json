@@ -47,6 +47,7 @@
   },
 
   "recipe_import": { "youtube_api_key": "" },
+  "walmart_search": { "searxng_url": "" },
   "recipe_ai": { "ollama_url": "", "model": "", "asr_url": "" },
 
   "weather": {

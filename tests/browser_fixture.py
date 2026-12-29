@@ -9,6 +9,7 @@ with tempfile.TemporaryDirectory() as directory:
     data=Path(directory)
     config=json.loads(Path("config.example.json").read_text())
     config["calendar"]["feeds"]=[]
+    config["walmart_search"]={"searxng_url":"http://127.0.0.1:1"}
     config["recipe_ai"]={"ollama_url":"http://127.0.0.1:1","model":"fixture-vision"}
     config["auth"]={"enabled":True,"secure_cookie":True}
     config["display"]["calendar_return_minutes"]=1
@@ -22,6 +23,7 @@ with tempfile.TemporaryDirectory() as directory:
     from household_auth import set_password
     set_password(data,"browser-test-password")
     import server, recipe_video
+    server.walmart_search.search=lambda config,query:[{"product":"123456789","title":"Fixture pasta, 1 lb","url":"https://www.walmart.com/ip/123456789"}]
     def fake_extract(config,transcript="",path=None,image=None,progress=recipe_video.no_progress):
         progress("Preparing recipe photo" if image else "Extracting recipe with Ollama")
         return {"title":"","ingredients":["2 eggs","1 cup flour"],"steps":[],"notes":"Partial draft."}

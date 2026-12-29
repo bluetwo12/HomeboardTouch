@@ -157,6 +157,28 @@ class HouseholdHTTP(unittest.TestCase):
             self.assertEqual(self.request("GET",path,headers=headers)[0],200)
             self.assertEqual(provider.call_count,3)
 
+    def test_walmart_search_requires_signin_and_needed_grocery(self):
+        from datetime import date
+        week=date.today().isoformat()
+        route="/api/groceries/walmart-search"
+        self.assertEqual(self.request("POST",route,{"week":week,"id":"none"},JSON_HEADERS)[0],401)
+        headers=self.login()
+        self.assertEqual(self.request("POST",route,{"week":week,"id":"none"},headers)[0],400)
+        added=json.loads(self.request("POST","/api/groceries",{"week":week,"action":"add","text":"1 lb ground beef"},headers)[2])
+        item=added["items"][0]
+        self.assertFalse(added["walmartSearchEnabled"])
+        self.app.CONFIG["walmart_search"]={"searxng_url":"http://local:9119"}
+        public=json.loads(self.request("GET","/api/groceries?week="+week,headers=headers)[2])
+        self.assertTrue(public["walmartSearchEnabled"])
+        self.assertNotIn("searxng_url",public)
+        with patch.object(self.app.walmart_search,"search",return_value=[{"product":"123456","title":"Ground beef","url":"https://www.walmart.com/ip/123456"}]) as lookup:
+            status,_,body=self.request("POST",route,{"week":week,"id":item["id"],"query":"ignore me"},headers)
+            self.assertEqual(status,200,body)
+            self.assertEqual(json.loads(body)["products"][0]["product"],"123456")
+            self.assertEqual(lookup.call_args.args[1],"ground beef")
+            self.assertEqual(self.request("POST",route,{"week":week,"id":"none"},headers)[0],400)
+            lookup.assert_called_once()
+
     def test_grocery_photo_scan_and_save(self):
         import time
         photo=io.BytesIO()
