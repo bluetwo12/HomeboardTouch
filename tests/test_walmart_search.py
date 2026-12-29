@@ -21,8 +21,13 @@ class WalmartSearchTests(unittest.TestCase):
           {"title":"Fourth", "url":"https://walmart.com/ip/789012"},
         ]
         out=candidates({"results":entries})
-        self.assertEqual([p['product'] for p in out],["123456","567890","678901"])
+        self.assertEqual([p['product'] for p in out],["123456","567890","678901","789012"])
         self.assertEqual(out[1]['url'],"https://www.walmart.com/ip/567890")
+
+    def test_max_twenty_distinct_results(self):
+        entries=[{"title":f"Product {i}","url":f"https://www.walmart.com/ip/{100000+i}"} for i in range(30)]
+        self.assertEqual(len(candidates({"results":entries})),20)
+        self.assertEqual(len(candidates({"results":entries[:6]})),6)
 
     def test_search_queries_only_configured_endpoint(self):
         with patch('walmart_search.urllib.request.build_opener') as opener:

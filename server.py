@@ -1042,7 +1042,10 @@ class Handler(BaseHTTPRequestHandler):
                     item=next((item for item in items if item["id"]==data.get("id") and item["state"]=="needed"),None)
                     if item is None:
                         raise ValueError("That grocery is no longer on the needed list.")
-                    return self.send(200,{"products":walmart_search.search(CONFIG.get("walmart_search",{}),item["walmartQuery"])})
+                    query=data.get("searchQuery",item["walmartQuery"])
+                    if not isinstance(query,str) or not query.strip() or len(query)>300:
+                        raise ValueError("Enter a search phrase up to 300 characters.")
+                    return self.send(200,{"products":walmart_search.search(CONFIG.get("walmart_search",{}),query.strip())})
                 if path == "/api/groceries":
                     result=MEALS.grocery_change(data.get("week"),data)
                     if "items" in result:

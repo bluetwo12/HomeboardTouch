@@ -41,7 +41,7 @@ def candidates(response):
         seen.add(product)
         output.append({"product":product,"title":" ".join(title.split())[:240],
                        "url":"https://www.walmart.com/ip/"+product})
-        if len(output)==3:
+        if len(output)==20:
             break
     return output
 

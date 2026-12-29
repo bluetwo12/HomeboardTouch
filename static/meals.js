@@ -285,7 +285,19 @@ function setWalmartSearching(value) {
   walmartSearching=value;
   $("walmart-find").disabled=value;
   $("walmart-prepare").disabled=value;
-  $("walmart-items").querySelectorAll(".walmart-lookup").forEach(b=>b.disabled=value);
+  $("walmart-items").querySelectorAll(".walmart-lookup,.walmart-more,.walmart-edit-search,.walmart-query").forEach(b=>b.disabled=value);
+}
+function renderWalmartCandidates(row,expanded=false) {
+  const products=row.walmartProducts||[];
+  const select=row.querySelector(".walmart-candidates"),more=row.querySelector(".walmart-more"),note=row.querySelector(".walmart-search-status");
+  const selected=select.value;
+  const shown=products.slice(0,expanded?20:5);
+  select.replaceChildren(new Option("Choose a product match", ""),...shown.map(p=>new Option(p.title,p.product)));
+  if(shown.some(p=>p.product===selected))select.value=selected;
+  select.hidden=!shown.length;
+  more.hidden=shown.length>=products.length;
+  more.textContent=`Show more (${products.length-shown.length})`;
+  note.textContent=shown.length?`Showing ${shown.length} of ${products.length} matches. Choose a product and check the package count.`:"No matches found. Edit the search or enter a product link manually.";
 }
 async function findWalmartMatches(onlyRow=null) {
   if(walmartSearching||$("walmart-prepare").disabled)return;
@@ -299,14 +311,15 @@ async function findWalmartMatches(onlyRow=null) {
     for(const [index,row] of rows.entries()) {
       if(!current())return;
       const note=row.querySelector(".walmart-search-status"),select=row.querySelector(".walmart-candidates");
-      note.textContent="Searching…";select.hidden=true;
+      note.textContent="Searching…";select.hidden=true;row.querySelector(".walmart-more").hidden=true;row.walmartProducts=[];
       $("walmart-status").textContent=`Finding products ${index+1} of ${rows.length}…`;
       try{
-        const result=await mealPost("/api/groceries/walmart-search",{week,id:row.dataset.itemId});
+        const searchQuery=row.querySelector(".walmart-query").value.trim();
+        if(!searchQuery)throw new Error("Enter product search terms.");
+        const result=await mealPost("/api/groceries/walmart-search",{week,id:row.dataset.itemId,searchQuery});
         if(!current())return;
-        select.replaceChildren(new Option("Choose a product match", ""),...result.products.map(p=>new Option(p.title,p.product)));
-        select.hidden=!result.products.length;
-        note.textContent=result.products.length?"Choose a match and check the package count.":"No matches found. Enter a product link manually.";
+        row.walmartProducts=result.products.slice(0,20);
+        renderWalmartCandidates(row);
       }catch(e){if(current())note.textContent=e.message;}
     }
     if(current())$("walmart-status").textContent="Search complete. Review the matches and package counts.";
@@ -353,13 +366,23 @@ function openWalmartReview(selectedIds=null) {
     if(canSearch){
       const lookup=el("button","secondary walmart-lookup",item.walmartMatch?.product?"Find alternatives":"Find matches");lookup.type="button";
       lookup.onclick=()=>findWalmartMatches(row);links.append(lookup);
+      const edit=el("button","secondary walmart-edit-search","Edit search");edit.type="button";
+      edit.onclick=()=>{const panel=row.querySelector(".walmart-query-panel");panel.hidden=!panel.hidden;edit.textContent=panel.hidden?"Edit search":"Hide search";if(!panel.hidden)panel.querySelector("input").focus();};
+      links.append(edit);
     }
     row.append(label,links,fields,rememberLabel);
     if(canSearch){
+      const queryPanel=el("div","walmart-query-panel");queryPanel.hidden=true;
+      const queryLabel=el("label",null,"Product search terms"),query=el("input","walmart-query");query.type="text";query.maxLength=300;query.value=item.walmartQuery||item.text;
+      queryLabel.append(query);
+      const retry=el("button","secondary walmart-lookup","Search again");retry.type="button";retry.onclick=()=>findWalmartMatches(row);
+      query.onkeydown=event=>{if(event.key==="Enter"){event.preventDefault();findWalmartMatches(row);}};
+      queryPanel.append(queryLabel,retry);
       const select=el("select","walmart-candidates");select.hidden=true;select.setAttribute("aria-label","Suggested products for "+item.text);
       select.onchange=()=>{if(select.value){product.value=select.value;invalidateWalmartCart();}};
       const note=el("small","walmart-search-status");note.setAttribute("role","status");
-      row.append(select,note);
+      const more=el("button","secondary walmart-more","Show more");more.type="button";more.hidden=true;more.onclick=()=>renderWalmartCandidates(row,true);
+      row.append(queryPanel,select,more,note);
     }
     if(item.walmartMatch?.quantityChanged) row.append(el("small",null,"Grocery amount changed. Check the package count."));
     list.append(row);

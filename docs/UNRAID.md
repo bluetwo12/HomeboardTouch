@@ -232,8 +232,8 @@ Run a local SearXNG service with JSON enabled (`search.formats` contains `html`
 and `json`). Set `walmart_search.searxng_url` in the private `/data/config.json`
 to the reachable base URL, e.g. `http://192.168.1.123:9119`, and restart HomeBoard.
 Do not expose SearXNG publicly. Open Groceries → Shop Walmart → Find matches to
-look up selected, unmatched groceries sequentially. Select from up to three
-validated Walmart product URLs; remembered products are skipped unless you
+look up selected, unmatched groceries sequentially. Select from five initial validated Walmart product URLs, use Show more for up
+to 20 returned matches, or Edit search to refine brand, size and product terms; remembered products are skipped unless you
 choose Find alternatives. Search sends grocery names to SearXNG and its configured
 search engines. Search results do not verify prices, package counts, availability
 or fulfillment location. Check these on Walmart before checkout. Manual product

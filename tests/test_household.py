@@ -178,6 +178,12 @@ class HouseholdHTTP(unittest.TestCase):
             self.assertEqual(lookup.call_args.args[1],"ground beef")
             self.assertEqual(self.request("POST",route,{"week":week,"id":"none"},headers)[0],400)
             lookup.assert_called_once()
+            status,_,body=self.request("POST",route,{"week":week,"id":item["id"],"searchQuery":"85/15 ground beef 1 lb"},headers)
+            self.assertEqual(status,200,body)
+            self.assertEqual(lookup.call_args.args[1],"85/15 ground beef 1 lb")
+            for invalid in ("", "x"*301, 123):
+                self.assertEqual(self.request("POST",route,{"week":week,"id":item["id"],"searchQuery":invalid},headers)[0],400)
+            self.assertEqual(lookup.call_count,2)
 
     def test_grocery_photo_scan_and_save(self):
         import time

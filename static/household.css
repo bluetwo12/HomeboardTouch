@@ -242,3 +242,8 @@ html[data-theme]:not([data-theme="legacy"]) #navigation button:focus-visible,htm
 
 .walmart-candidates { min-width:0; width:100%; max-width:100%; }
 .walmart-search-status:empty { display:none; }
+
+.walmart-query-panel { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:end; gap:8px; }
+.walmart-query-panel label { min-width:0; }
+.walmart-more { justify-self:start; }
+@media(max-width:550px) { .walmart-query-panel { grid-template-columns:1fr; } }
