@@ -1,435 +1,274 @@
-# Homeboard
+# HomeBoardTouch
 
-A self-hosted DAKboard-style wall display: a 4-week calendar with daily forecasts, a clock, Fitbit steps, current weather, sunrise and moon phase, Spotify now-playing controls, and package deliveries found in your Gmail. It's built for a Raspberry Pi Zero 2 W driving a monitor, and it also works in any browser on your network.
+A self-hosted, touchscreen-first family organizer for the kitchen or a shared
+household space. Bring calendars, recipes, meal plans, groceries, chores, weather,
+photos and an optional local voice assistant together on one display.
 
-- `server.py` is a small Python server. It fetches your calendars, weather, Fitbit, Spotify and shipping emails and serves the page.
-- `static/` holds the page shown in the browser.
-- `kiosk.sh` starts Chromium fullscreen on the Pi and restarts it if the board stops responding.
-- `config.example.json` is the settings template. Your real settings go in `config.json`, and your Fitbit and Spotify logins in `tokens.json`, which is created automatically when you connect them. Packages found in your email are kept in `packages.json`, also created automatically.
+Run the Python backend on an existing home server (such as Unraid), and use a
+Raspberry Pi with a touchscreen, a tablet, a phone or a desktop browser as the
+client. The core household tools work without AI, a microphone, or a paid
+subscription. Optional integrations have their own account, network and service
+requirements.
 
-> `config.json` and `tokens.json` contain your app passwords and private calendar links. They're listed in `.gitignore`, so they never go to GitHub. That also means a fresh copy of the repo doesn't have them, so keep a backup of both somewhere private.
+> **Development preview:** this branch contains the expanded HomeBoardTouch
+> application. Docker deployment on Unraid, live Google Calendar connection,
+> manual voice transcription, spoken responses and several household voice
+> commands have been tested in the project's home installation. The physical
+> Raspberry Pi 5 touchscreen and hands-free wake-word setup still need testing.
+> The original application remains on [main](https://github.com/bluetwo12/HomeboardTouch/tree/main).
+> Do not treat this development branch as a security-audited production release.
 
-## 1. Get the code and create `config.json`
+## Features
 
-Download the repo to your PC (it's private, so Git asks you to sign in to GitHub):
+| Area | What you can do |
+| --- | --- |
+| Calendar | Fixed calendar month or rolling weeks, agenda, swipe/arrow month navigation, automatic return to today, calendar colors, cross-calendar event deduplication and keyword-based event emojis. Connect two Google account slots and create, edit or delete supported events on writable calendars; read-only iCal feeds remain supported. |
+| Family organization | Family profiles and colors, shared to-do lists, recurring chores, reminders, quick add, announcements, countdowns, points and redeemable rewards. |
+| Recipes | Private recipe library, favorites, categories, webpage imports, editable AI-assisted photo/video/caption drafts, serving scaling, guided cooking and step navigation. |
+| Meals and groceries | Weekly meal planning with calendar overlays, ingredient aggregation, shared grocery lists, direct recipe-to-list additions, handwritten shopping-list photo scanning, pantry exclusions and purchased checkmarks. |
+| Walmart shopping | Review product matches and quantities, remember item IDs, optionally find candidates with self-hosted SearXNG, and hand the matched list to Walmart's cart. Review the final cart before checkout. |
+| Kitchen tools | One device-local kitchen timer with sound and visible alerts, US volume/weight conversions and temperature conversions. |
+| Weather and Space | Open-Meteo forecasts, sunrise, current-condition animation, selectable NOAA/NWS radar and a Space view with lunar phases, seasons and estimated planet viewing opportunities. |
+| Appearance | Light or dark themes, plain or photo backgrounds, live weather backgrounds, seasonal decorations that layer over the weather, configurable sidebar widgets and a 12/24-hour clock with full AM/PM labels. |
+| Photo frame | Local photo uploads, slideshow with time/date, or an animated weather screensaver. |
+| Local assistant | Type or speak a request. Explicit supported commands are handled directly by HomeBoardTouch; general questions use optional local Ollama. Speaches supplies speech-to-text and spoken responses. An optional Pi wake helper supports hands-free activation. |
+| Optional legacy widgets | Fitbit steps, Spotify now playing/controls and Gmail-based package deliveries. Hide and rearrange widgets without removing their configuration. |
 
-```bash
-git clone https://github.com/ryanpeplin/Homeboard.git C:\Users\ryanp\Claude\homeboard
+All core household actions are available through touch or mouse. Voice is an
+additional interface, not a requirement.
+
+## Architecture
+
+```text
+Touchscreen / phone / desktop browser
+                 |
+          Private HTTPS
+                 |
+       HomeBoardTouch backend
+      Python + vanilla JS + SQLite
+                 |
+       Persistent /data directory
+                 |
+       Optional local services
+       Ollama | Speaches | SearXNG
+
+Pi only: optional loopback wake-word listener
 ```
 
-Then create your settings file from the template:
+HomeBoardTouch is the system of record for its own household lists, recipes,
+meal plans, photos and rewards. Google Calendar remains the source of truth
+for connected Google events. External integrations such as weather, Google
+Calendar, Walmart and search engines require network access. A local AI
+installation is not the same as a completely offline application.
+
+## Quick start: Docker / Unraid
+
+On the server, clone this branch:
 
 ```bash
-copy C:\Users\ryanp\Claude\homeboard\config.example.json C:\Users\ryanp\Claude\homeboard\config.json
+git clone --branch development https://github.com/bluetwo12/HomeboardTouch.git
+cd HomeboardTouch
+mkdir -p data/photos
+cp -n config.example.json data/config.json
 ```
 
-If you have a backup of `config.json` and `tokens.json`, copy those into the folder instead, and you can skip step 3.
-
-Then edit `config.json`:
-
-| Section | What to set |
-|---|---|
-| `display.background` | Put an image in `static/backgrounds/` and point this at it. `background_dim` (0–1) darkens it so text stays readable. |
-| `calendar.feeds` | One entry per calendar: `name`, a `color`, and its iCal URL (see below). `weeks` is how many rows to show. |
-| `weather` | Your `lat`/`lon` (right-click a spot in Google Maps to copy them). `units` is `fahrenheit` or `celsius`. Weather comes from Open-Meteo, which needs no API key. The current conditions, calendar forecast and weather animations share this location. |
-| `fitbit` / `spotify` | Developer app credentials (see step 3). `fitbit.goal` is your daily step goal for the ring; `0` means 10,000. |
-| `packages` | Your Gmail address and an app password, to show package deliveries (see [Package deliveries](#package-deliveries)). Leave them empty to hide the panel. |
-| `sleep` | When the Pi's screen turns off overnight (see [Sleep schedule](#sleep-schedule)). |
-
-**Where to find iCal URLs**
-- **Google:** Calendar settings → pick the calendar → *Integrate calendar* → **Secret address in iCal format**. Google can take a few hours to update this feed.
-- **iCloud:** Calendar app → share the calendar → **Public Calendar** → copy the `webcal://` link.
-- **Outlook:** Settings → Calendar → Shared calendars → **Publish a calendar** → copy the ICS link.
-
-## 2. Run it on your PC first
-
-In PowerShell, from the homeboard folder (`cd C:\Users\ryanp\Claude\homeboard`):
+Edit `data/config.json` before starting. Set your weather coordinates and
+units, remove or replace the example calendar feeds, and leave optional services
+unconfigured until ready. For a remote touchscreen, leave the server-side
+monitor control commands empty; a Docker container cannot control the Pi's
+physical HDMI output.
 
 ```bash
+docker compose build
+docker compose run --rm homeboard python household_auth.py set-password
+docker compose up -d
+docker compose logs --tail 50 homeboard
+```
+
+The default Compose port is **8080**. Change the host side of the port mapping
+if needed (for example, `8098:8080`). Mount a persistent directory to
+`/data`, such as `/mnt/user/appdata/homeboardtouch/data` on Unraid, and
+ensure the container's non-root UID/GID can read and write it.
+
+- Desktop/phone: open your private HomeBoardTouch HTTPS URL.
+- Dedicated wall screen: append `/?kiosk=1` to the URL.
+- Local development: use `http://127.0.0.1:8080`.
+
+See [Unraid deployment](docs/UNRAID.md) for configuration, private HTTPS,
+household sign-in, widgets, photo uploads and optional product search. Do not
+expose the raw container port directly to the public internet.
+
+### Updating an existing Compose installation
+
+From the existing repository, back up the private data directory, then:
+
+```bash
+git pull --ff-only origin development
+docker compose up -d --build
+docker compose logs --tail 30 homeboard
+```
+
+For installations created with `docker run` or Unraid's Docker interface,
+rebuild the image and recreate the container using the existing port, user,
+environment and **same /data mount**. Do not initialize or overwrite an existing
+configuration, database, photo library or token store. A README-only update
+does not require a rebuild.
+
+### Run without Docker
+
+Python 3.12 is used by the Docker image. Native installations also need FFmpeg
+for recipe video and voice processing. In a fresh checkout:
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
 python -m pip install -r requirements.txt
-```
-
-```bash
+cp -n config.example.json config.json
+python household_auth.py set-password
 python server.py
 ```
 
-Then open http://127.0.0.1:8080.
+Open `http://127.0.0.1:8080`. On Windows, use PowerShell's Copy-Item in place
+of cp and activate the environment with its Scripts/Activate.ps1 script.
+Keep exactly one server instance per port. See the
+[original Homeboard documentation](https://github.com/bluetwo12/HomeboardTouch/blob/main/README.md)
+for the original local-Pi installation and legacy provider setup.
 
-Only run one copy at a time. If you start a second copy while one is already running, it stops with "address already in use". Close the old one (Ctrl+C in its window) first.
+## Configure your household
 
-## 3. Connect Fitbit and Spotify (one time)
+1. Sign in, then open **Settings → Appearance** to choose a theme and background.
+   For a light display that reflects current conditions, choose Animated weather
+   with the Light (always) palette. Enable seasonal decorations to layer seasonal
+   effects over the same background, and preview before saving.
+2. Set your clock format, calendar layout and widget visibility in Settings.
+   Weather uses the latitude/longitude in the private config file. Restart the
+   server after changing coordinates. Weather radar regions can be selected
+   independently.
+3. Follow the [Google Calendar guide](docs/GOOGLE-CALENDAR.md) to create a Google
+   OAuth web client, register the exact redirect URI, connect the two accounts
+   and choose which calendars to display. Legacy iCal feeds are read-only.
+4. Add family profiles and shared lists under **Family**.
+5. Use **Recipes**, **Meals** and **Groceries** to build the week's plan; choose
+   **Shop Walmart** to review and match grocery items for cart handoff.
 
-Both services only accept the `127.0.0.1` redirect addresses below, so connect them on the PC. Your logins are saved in `tokens.json`, which gets copied to the Pi in step 4.
+Photo uploads and household changes require sign-in. Family profiles are
+organizational labels, not separate logins or access-control roles. All signed-in
+household users share the same workspace. Google event writes are restricted
+to supported writable events; full recurrence-series/guest management and
+offline editing are not implemented.
 
-The server only reads `config.json` when it starts. Restart it after pasting in credentials.
+## Local AI and voice
 
-**Fitbit (via the Google Health API):** the legacy Fitbit Web API was retired in September 2026, so Fitbit data now comes through a Google Cloud project.
-1. Go to https://console.cloud.google.com and create a project.
-2. Under **APIs & Services → Library**, enable **Google Health API**.
-3. Under **OAuth consent screen** (Google Auth Platform), choose user type **External** and fill in the app name and your email.
-   - Under **Data access**, add the scope `https://www.googleapis.com/auth/googlehealth.activity_and_fitness.readonly`.
-   - Under **Audience**, add the Google account your Fitbit is linked to as a test user.
-4. Under **Clients → Create client**, choose **Web application** and add the redirect URI `http://127.0.0.1:8080/auth/fitbit/callback`.
+AI services are optional and run separately from the HomeBoardTouch container.
 
-Copy the Client ID and Client Secret into the `fitbit` section of `config.json`, restart the server, then open http://127.0.0.1:8080/auth/fitbit. Sign in with the Google account your Fitbit is linked to.
+| Service | Configuration |
+| --- | --- |
+| Ollama | `recipe_ai.ollama_url` and `recipe_ai.model` (a locally installed vision model for image/video imports); optionally override the question model using `assistant_ai.model`. |
+| Speaches / Whisper | `recipe_ai.asr_url` points to the local `/v1/audio/transcriptions` endpoint. Defaults to the `whisper-1` alias, configurable via `assistant_ai.asr_model`. |
+| Speaches / Kokoro | Defaults to `speaches-ai/Kokoro-82M-v1.0-ONNX` and voice `af_heart`. The speech endpoint is derived from the transcription URL, or set via `assistant_ai.tts_url`. Model and voice are configurable. |
+| YouTube Data API | Optional restricted key in `recipe_import.youtube_api_key` retrieves accessible video descriptions and metadata. |
+| SearXNG | Optional local JSON search endpoint in `walmart_search.searxng_url` suggests candidate Walmart products; prices and availability are not verified. |
 
-> While the app's publishing status is **Testing**, Google expires the login after 7 days and the step ring will stop updating. To avoid that, go to **Audience** and click **Publish app**. You'll then get an "unverified app" warning when you sign in. Since it's your own app, click **Advanced → Go to (app name)** and continue.
+Configure reachable server addresses in the private config file and restart
+HomeBoardTouch. Do not publish AI/search service ports or API keys.
 
-**Spotify:** go to https://developer.spotify.com/dashboard and create an app.
-- APIs: **Web API**
-- Redirect URI: `http://127.0.0.1:8080/auth/spotify/callback`, exactly as written. Using `localhost` or adding a trailing slash makes Spotify reject the sign-in.
+**Recipe importing:** import a public recipe webpage, scan a photo/screenshot,
+paste a video link and review available metadata or linked recipe websites, paste
+captions, or upload a permitted video for local extraction. Imports are editable
+drafts, not auto-saved recipes. HomeBoardTouch does not automatically download
+third-party social videos or their protected captions. Provider availability and
+model accuracy vary. See [Recipes and local AI](docs/RECIPES.md).
 
-Copy the Client ID and Client Secret into the `spotify` section of `config.json`, restart the server, then open http://127.0.0.1:8080/auth/spotify.
+**Assistant:** select the correct microphone, record, review the transcript if
+needed, then press **Send**. Explicit commands use a fixed application allowlist;
+the general AI model has no write tools. For example:
 
-Play, pause, and skip need Spotify Premium. Showing what's playing works on any account. If you get an error about the user not being registered, add your Spotify email under **User Management** in the app's settings.
+- Set a timer for five minutes.
+- Add milk to the grocery list.
+- Show weather radar.
+- Next cooking step.
+- How many tablespoons are in a cup?
 
-## 4. Set up the Raspberry Pi
+The last example is a general question to Ollama. A running timer is not silently
+replaced, and creating a chore, task or reminder opens the editor for review.
+Kokoro can speak hands-free responses when enabled; use **Settings → Hands-free assistant on this
+device → Test spoken response** to verify audio without a Raspberry Pi or
+pairing key. The first model request may need extra time.
 
-Tested on a **Raspberry Pi Zero 2 W** running Raspberry Pi OS (trixie) with the labwc (Wayland) desktop.
+**Hands-free:** the optional Pi-side helper uses OpenWakeWord to detect
+**Hey Jarvis** locally, followed by bounded post-wake recording and silence
+detection. It does not stream ordinary room audio to the server and stops listening
+when the page is hidden, disabled or its local lease expires. Pairing and
+activation are opt-in per browser session. A custom-trained ONNX wake model is
+needed for the exact phrase **Hey Homeboard**. See
+[Hands-free assistant setup](docs/HANDS-FREE.md).
 
-### What you need
-- The Pi, a microSD card, and a card reader for your PC.
-- A **mini-HDMI to HDMI** adapter or cable. The Zero has a mini HDMI port.
-- A 5V 2.5A micro-USB power supply, plugged into the port labeled **PWR** (the one at the end of the board).
-- Your Wi-Fi name and password. The Zero 2 W only connects to **2.4 GHz** networks.
+## Raspberry Pi touchscreen
 
-### 4.1 Write the SD card (on your PC)
-1. Install **Raspberry Pi Imager** from https://www.raspberrypi.com/software/ and open it.
-2. Make these choices:
-   - **Device:** Raspberry Pi Zero 2 W
-   - **OS:** the recommended **Raspberry Pi OS (with desktop)**. Don't pick a "Lite" version; those have no desktop, so they can't run Chromium.
-   - **Storage:** your microSD card
-3. When it asks to apply **OS customisation**, choose **Edit settings** and fill in:
-   - **Hostname:** `homeboard`
-   - **Username:** `pi`, plus a password. Everything below assumes the username is `pi`.
-   - **Wireless LAN:** your Wi-Fi name, password, and country.
-   - **Locale:** your time zone (`America/Chicago` here). The calendar and sleep schedule use it.
-   - **Services tab:** turn on **Enable SSH** with password authentication.
-4. Write the card.
+A Raspberry Pi 5 (4 GB) with Raspberry Pi OS 64-bit Desktop, a touchscreen
+connected by HDMI and USB, and optional USB microphone/speaker is the intended
+dedicated client; another modern browser can be used before the hardware arrives.
+The Pi displays the web app while the server handles databases and AI inference.
+Use a private HTTPS origin and a persistent kiosk browser profile for household
+sign-in. See [Display setup](docs/DISPLAY.md) for hardware considerations and
+Chromium kiosk instructions. Physical screen power scheduling and remote-client
+watchdog behavior still need implementation/validation; the app's browser
+blackout and screensavers are separate features.
 
-### 4.2 First boot
-Put the card in the Pi, connect the monitor, and plug in power. The first boot takes 3–5 minutes and may restart once.
+## Privacy and backups
 
-If the Pi shows *"Drawing the desktop is using large amounts of memory. Consider disabling active desktop"*, you can ignore it. Step 4.6 turns the desktop off.
+- Keep the entire persistent `/data` directory private and backed up, including
+  configuration, OAuth/session data, SQLite databases and uploaded photos.
+- Never commit real credentials, API keys, secret iCal links, pairing keys or
+  personal data. Use household sign-in and a trusted private HTTPS network/VPN.
+- HomeBoardTouch does not retain assistant voice recordings or persist AI
+  conversations. The configured AI services may have their own logs.
+- Local photo uploads are optimized copies, not a full-resolution photo backup.
+  Albums, HEIC support and photo deletion are not yet implemented.
+- Grocery cart handoff is not automatic checkout. Verify matches, quantities,
+  store availability and prices on Walmart.
+- This project is not independently security-audited.
 
-### 4.3 Connect from your PC
-In PowerShell on your PC (type `yes` the first time, then your Pi password):
+## Documentation
+
+| Guide | Purpose |
+| --- | --- |
+| [Unraid deployment](docs/UNRAID.md) | Docker, persistent storage, authentication, appearance and widgets |
+| [Display setup](docs/DISPLAY.md) | Hardware, kiosk and touchscreen |
+| [Google Calendar](docs/GOOGLE-CALENDAR.md) | OAuth credentials, calendar selection and supported writes |
+| [Recipes](docs/RECIPES.md) | Recipe library, links, photos, local video/caption extraction |
+| [Meals and groceries](docs/MEALS.md) | Planning, list aggregation, Walmart handoff |
+| [Hands-free assistant](docs/HANDS-FREE.md) | Wake helper, pairing, audio models and microphone troubleshooting |
+| [Development roadmap](docs/ROADMAP.md) | Project milestones, architecture and release workflow |
+
+## Development status and next steps
+
+The current focus is hardware deployment and real household use, not adding more
+features before testing.
+
+- Verify Pi 5 touchscreen, full-screen display, screensaver and animation performance.
+- Configure and test hands-free wake detection, USB microphone and speaker.
+- Continue live Google sync and recipe/video import validation.
+- Potential later improvements: multiple named timers and timer status,
+  expanded household/calendar/meal voice queries and follow-up conversations,
+  a custom Hey Homeboard model, photo albums and other refinements.
+
+The project uses Python, vanilla JavaScript and CSS; no frontend build step is
+required. Run Python regression tests and the standalone JavaScript logic suites:
+
 ```bash
-ssh pi@homeboard.local
-```
-If `homeboard.local` isn't found, find the Pi's IP address in your router's device list and use `ssh pi@<that-ip>`.
-
-Update the system. This takes a while on a Zero:
-```bash
-sudo apt update && sudo apt full-upgrade -y
+python -m unittest discover -s tests
+for test in tests/*.cjs; do
+  [ "$test" = tests/browser_smoke.cjs ] || node "$test" || exit 1
+done
 ```
 
-### 4.4 Copy the board to the Pi
-Stop the server on your PC first, so only the Pi runs it. Then, in a **separate PowerShell window on your PC** (not the SSH window, because the Pi can't see your `C:` drive):
-```bash
-scp -r C:\Users\ryanp\Claude\homeboard pi@homeboard.local:~/
-```
-That copies your config, your Fitbit and Spotify logins (`tokens.json`), and the background image.
+The browser smoke suite is separate and needs its browser test environment.
+Changes are made on `development`; merge application changes into `main` only
+after a tested release is approved.
 
-### 4.5 Install and start the server (in the SSH window)
-```bash
-cd ~/homeboard && python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
-```
+## Credits
 
-Create the service that runs the server at boot:
-```bash
-sudo nano /etc/systemd/system/homeboard.service
-```
-Paste this, then press Ctrl+O, Enter, and Ctrl+X to save and exit:
-```ini
-[Unit]
-Description=Homeboard
-After=network-online.target
-Wants=network-online.target
-
-[Service]
-User=pi
-WorkingDirectory=/home/pi/homeboard
-ExecStart=/home/pi/homeboard/.venv/bin/python server.py
-Restart=always
-Environment=PYTHONUNBUFFERED=1
-
-[Install]
-WantedBy=multi-user.target
-```
-`PYTHONUNBUFFERED=1` makes the server's messages show up in its log right away.
-
-Start it, and set it to start at every boot:
-```bash
-sudo systemctl enable --now homeboard
-```
-Check that it's running. You should see `active (running)`:
-```bash
-systemctl status homeboard --no-pager
-```
-You can now open `http://homeboard.local:8080` on your PC to check the board.
-
-### 4.6 Show the board fullscreen at boot
-Run the configuration tool:
-```bash
-sudo raspi-config
-```
-- **System Options → Boot / Auto Login → Desktop Autologin**, so the Pi logs into the desktop without a password prompt.
-- **Display Options → Screen Blanking → No**, so the screen doesn't go blank on its own. The sleep schedule handles that.
-- Choose **Finish**, and don't reboot yet.
-
-Check which desktop and browser you have:
-```bash
-ps -e | grep -E 'labwc|wayfire|Xorg'
-```
-```bash
-which chromium chromium-browser
-```
-The steps below assume `labwc` and `/usr/bin/chromium`. On older images the browser is `chromium-browser`; if so, change `chromium` to `chromium-browser` everywhere in `kiosk.sh`, including the `pkill` lines. For X11 (`Xorg`), see [Older X11 desktops](#older-x11-desktops).
-
-Chromium is started by [`kiosk.sh`](kiosk.sh). Make it executable and set the desktop to run it at login:
-```bash
-chmod +x ~/homeboard/kiosk.sh && mkdir -p ~/.config/labwc && echo '/home/pi/homeboard/kiosk.sh &' > ~/.config/labwc/autostart
-```
-What `kiosk.sh` does:
-- **Starts at the right time:** it waits for the server, plus 20 seconds for the rest of the boot to settle.
-- **Restarts Chromium if it hangs.** The board checks in with the server every 30 seconds, and `kiosk.sh` asks the server how long ago that was. If the board hasn't loaded within 3 minutes of Chromium starting, or stops checking in for 3 minutes, Chromium is restarted. This is a safety net in case Chromium hangs or crashes on 512MB.
-- **Restarts Chromium once at wake-up if it was started during sleep hours,** for example after a reboot or power cut at night. Chromium can't go fullscreen on a screen that's off, so without this it would wake up as a normal window with tabs and an address bar.
-- **Logs to `~/chromium-boot.log`,** including a line each time it restarts Chromium and why.
-
-The Chromium settings it uses:
-- `WAYLAND_DISPLAY`, `XDG_RUNTIME_DIR` and `--ozone-platform=wayland` tell Chromium which screen to draw on.
-- The `--disable-…` settings turn off Chromium features the board doesn't use, to save memory on 512MB.
-- Don't add `--renderer-process-limit=1`. It looks like a memory saver, but with it Chromium never loads the board.
-- `--no-memcheck` skips the *"It is not recommended to run Chromium on devices with less than 1GB of RAM"* pop-up.
-- `--password-store=basic` skips the *"Choose password for new keyring"* pop-up.
-- `--incognito` stops the "restore pages?" prompt after a power cut.
-
-Turn off the desktop and taskbar. On 512MB they waste memory, and the taskbar draws on top of the board. This makes a backup first:
-```bash
-sudo cp /etc/xdg/labwc/autostart /etc/xdg/labwc/autostart.bak && sudo sed -i -e 's|^/usr/bin/lwrespawn /usr/bin/pcmanfm-pi &|# &|' -e 's|^/usr/bin/lwrespawn /usr/bin/wf-panel-pi &|# &|' /etc/xdg/labwc/autostart
-```
-A Raspberry Pi OS update may restore that file. If the desktop or taskbar comes back, run the command again. To undo it:
-```bash
-sudo cp /etc/xdg/labwc/autostart.bak /etc/xdg/labwc/autostart
-```
-
-Reboot:
-```bash
-sudo reboot
-```
-Within about 2 minutes the board should be on screen, fullscreen, with no mouse pointer. The page hides the pointer on the Pi's own screen. To check that it's running, use `curl -s localhost:8080/api/kiosk` over SSH: a number under about 30 means the board is checking in.
-
-### 4.7 Set up the screen on/off commands
-Install `wlopm`, which puts the monitor into standby and wakes it:
-```bash
-sudo apt install -y wlopm
-```
-Get your monitor's output name:
-```bash
-WAYLAND_DISPLAY=wayland-0 XDG_RUNTIME_DIR=/run/user/1000 wlr-randr | grep -E '^[^ ]|Enabled'
-```
-Look for the `HDMI-…` line, for example `HDMI-A-1 "HannStar …"`. Test it. The monitor should go to standby and come back after 10 seconds:
-```bash
-WAYLAND_DISPLAY=wayland-0 XDG_RUNTIME_DIR=/run/user/1000 wlopm --off HDMI-A-1; sleep 10; WAYLAND_DISPLAY=wayland-0 XDG_RUNTIME_DIR=/run/user/1000 wlopm --on HDMI-A-1
-```
-Put that name into the `sleep` commands in `config.json` (see [Sleep schedule](#sleep-schedule)), copy the config to the Pi, and restart the server (see [Updating the Pi later](#updating-the-pi-later)).
-
-> Don't use `wlr-randr --output … --off` for this. It disconnects the output completely, and on this Pi `wlr-randr --on` then fails with "failed to apply configuration", so the screen never comes back.
-
-## Sleep schedule
-
-The Pi's screen can turn off overnight. This is the `sleep` section of `config.json` as used on the Pi Zero 2 W:
-
-```json
-"sleep": {
-  "enabled": true,
-  "awake": {
-    "default": ["07:00", "22:00"],
-    "sat": ["08:00", "23:30"],
-    "sun": ["08:00", "23:00"]
-  },
-  "off_command": "WAYLAND_DISPLAY=wayland-0 XDG_RUNTIME_DIR=/run/user/1000 wlopm --off HDMI-A-1",
-  "on_command": "WAYLAND_DISPLAY=wayland-0 XDG_RUNTIME_DIR=/run/user/1000 wlopm --on HDMI-A-1"
-}
-```
-
-**The schedule:**
-- `awake` lists the times the screen is **on**, using 24-hour times. `default` covers any day you don't list (`mon` … `sun`).
-- A window can run past midnight, for example `["08:00", "01:00"]`. In that case, 00:00–01:00 counts toward that same weekday.
-
-**What happens during sleep hours:**
-- **The Pi's screen:** the page goes black and stops checking Spotify and steps. When it wakes, everything refreshes immediately.
-- **Other devices:** the board stays visible at all hours. Only the Pi's own screen (the page opened as `localhost`) follows the schedule.
-- **The monitor:** `off_command` turns off the HDMI signal, so the monitor shows "no signal" or goes into standby. `on_command` turns it back on in the morning. Leave both empty to just black out the page.
-
-**Normal behavior that looks odd:**
-- At boot the server starts before the desktop does, so its first attempts to switch the screen fail ("failed to connect to display"). It retries every 30 seconds until they work.
-- While asleep, the server re-sends the off command every 30 seconds, in case something else wakes the screen.
-- `wlopm` only puts the monitor to sleep, so `wlr-randr` still shows HDMI as `Enabled: yes` overnight. That's expected.
-
-**If the board is on a TV:** you can switch the TV itself into standby and back over HDMI-CEC. Install `cec-utils`, then use `echo 'standby 0' | cec-client -s -d 1` to turn it off and `echo 'on 0' | cec-client -s -d 1` to turn it on.
-
-## Package deliveries
-
-The **Deliveries** panel in the sidebar lists packages on the way. The server finds them by reading shipping emails in your Gmail. It doesn't contact the carriers, so each status comes from the subject line of the newest email about that package.
-
-### Set it up
-1. Your Google account needs **2-Step Verification** turned on (Google Account → **Security**).
-2. Go to https://myaccount.google.com/apppasswords, create an app password named `Homeboard`, and copy the 16-letter password.
-3. If your Gmail settings have an IMAP setting (**See all settings → Forwarding and POP/IMAP**), make sure IMAP is enabled.
-4. Fill in the `packages` section of `config.json`, then restart the server:
-   ```json
-   "packages": {
-     "email": "you@gmail.com",
-     "app_password": "abcd efgh ijkl mnop",
-     "days": 14,
-     "keep_delivered_days": 2,
-     "refresh_minutes": 15
-   }
-   ```
-   - `days`: how far back to look for shipping emails. A package is also dropped if it hasn't had an email in that long.
-   - `keep_delivered_days`: how long a delivered package stays on the board.
-   - `refresh_minutes`: how often Gmail is checked.
-
-> An app password gives full access to your mailbox. It's only stored in `config.json`, which never goes to GitHub. The server only reads mail, and never marks anything as read. To revoke access, delete the app password at the link above.
-
-### What it finds
-- **UPS** (`1Z…`), **USPS** (20–22 digits starting with 9x), **FedEx** (12 or 15 digits) and **Amazon Logistics** (`TBA…`) tracking numbers, in the email text or inside "Track package" links.
-  - USPS and FedEx numbers are just digits, so they only count when they come right after a label like "Tracking number:" or appear in a tracking link. That keeps order and phone numbers out.
-- **Amazon orders:** Amazon's own emails rarely include a tracking number, so the panel follows the order number instead. It shows the item name from Amazon's emails (e.g. *Zevo Flying Insect Trap +1*).
-  - **Orders that haven't shipped yet:** an *Ordered:* email adds the order as *Ordered, due Fri*, dimmed, using the latest "Arriving …" date in the email. When it ships, the same row turns into *Shipped*. An order Amazon sends in several shipments stays one row.
-  - Only Amazon orders show before they ship. Other stores' order confirmations use a different order number (or come from a different address) than their shipping emails, so the board couldn't connect the two.
-  - One Amazon package can contain items from several orders, and Amazon's emails don't always list the same order number first. An email is matched to a package if it shares any order number with it.
-  - A later email for an order that was already delivered means another shipment, so the package shows as on the way again, with that shipment's item and date.
-  - *Delivery estimate update* emails count as *Delayed* when they say the package is delayed, and the board shows the new date, e.g. *Delayed to Wed*. When the subject doesn't name the item, the name comes from the email's item list.
-- **Status:** *Ordered* (Amazon only), *Shipped*, *Out for delivery*, *Delayed* or *Delivered*, from the newest email's subject. Subjects like "Your package is here" or "has arrived" also count as delivered. Once a package is delivered it stays delivered.
-- **When no delivered email comes:** some stores never send one, and Amazon sometimes doesn't. A package still *Out for delivery* a day later counts as delivered. A shipped or ordered package is dropped once its expected date is more than `keep_delivered_days` past.
-- **Expected delivery date:** read from wording like "Expected delivery on Tuesday, October 20", "Scheduled Delivery: 10/20/2026", "Arriving tomorrow" or "Estimated delivery: Oct 20 – 23". A shipped package then shows *Arrives today*, *Arrives tomorrow*, *Arrives Tue*, or a date like *Arrives Oct 28* when it's more than a week out.
-  - Dates without a year, weekdays and "tomorrow" count from the day the email was sent. For a range, the later date is used.
-  - A newer email with a different date replaces the old one.
-  - If no date is found, or the date passes without a newer email, the package just shows *Shipped*.
-  - Emails that list several packages (like USPS Informed Delivery) don't set a date, since there's no telling which date belongs to which package.
-- **Name:** the store the email came from, such as "Target". If the first email came from the carrier, a later email from the store replaces it.
-
-### On the board
-- The list is sorted *Out for delivery*, *Delayed*, *Shipped*, *Ordered*, then *Delivered*, and within each by expected date, soonest first. Up to 10 packages show, then "+N more".
-- On other devices, clicking a package opens its tracking page. The Pi's own screen shows no links, so a tap can't take the kiosk away from the board.
-- The panel is hidden when nothing is on the way. If Gmail can't be read, the panel shows "Not updating" and the reason.
-- The first check reads up to 300 shipping emails from the last `days` days and can take a minute or two on the Pi. Later checks only read new emails.
-- Packages whose emails have no tracking number, or a format not listed above, won't show up.
-
-## Updating the Pi later
-
-Edit files on your PC, then copy the changed file to the Pi from a PowerShell window on the PC. For example, for `config.json`:
-```bash
-scp C:\Users\ryanp\Claude\homeboard\config.json pi@homeboard.local:~/homeboard/config.json
-```
-Use the same pattern for `server.py` and `kiosk.sh`, or for files in `static/` (copy those to `~/homeboard/static/`).
-
-What to do after copying:
-- **`config.json` or `server.py`:** restart the server, over SSH:
-  ```bash
-  sudo systemctl restart homeboard
-  ```
-- **`kiosk.sh`:** make sure it's still executable, then reboot:
-  ```bash
-  chmod +x ~/homeboard/kiosk.sh && sudo reboot
-  ```
-- **Files in `static/`:** nothing. The page picks them up the next time it loads, at the next reboot or the next wake-up.
-
-Don't overwrite the Pi's `tokens.json` with an old copy from your PC. The Pi keeps its logins up to date in its own copy.
-
-To save changes to GitHub, commit and push from the homeboard folder on your PC (`git add -A`, `git commit -m "…"`, `git push`). `config.json` and `tokens.json` are left out automatically.
-
-## Troubleshooting
-
-| Symptom | Check |
-|---|---|
-| Board is black on the Pi | Probably the sleep schedule. Check whether it's outside your `awake` hours. |
-| Screen doesn't switch on or off on schedule | Run `journalctl -u homeboard -b --no-pager \| grep sleep \| tail -20`. Repeated `exited 1` lines show the error from the on/off command. |
-| Screen black with a mouse pointer during awake hours | Chromium hasn't loaded the board. Wait about 4 minutes, because `kiosk.sh` restarts Chromium by then. If it stays black, check `tail -40 ~/chromium-boot.log` and `curl -s localhost:8080/api/kiosk`, and make sure `~/.config/labwc/autostart` contains `/home/pi/homeboard/kiosk.sh &`. |
-| Board shows as a normal window, with tabs and an address bar | Chromium was started while the screen was off. `kiosk.sh` restarts it within a minute of the screen waking. If it doesn't, check `grep '===' ~/chromium-boot.log \| tail` and make sure the Pi has the latest `kiosk.sh` and `server.py`. A reboot during awake hours also fixes it. |
-| Board very slow | Usually memory. Keep the background at the screen's resolution, and keep the Chromium settings from step 4.6. |
-| Server problems | Status: `systemctl status homeboard --no-pager`. Log: `journalctl -u homeboard -n 50 --no-pager`. |
-| Deliveries panel says "Not updating" | The message gives the reason. "Gmail sign-in failed" usually means the app password was revoked or mistyped. Make a new one and restart the server. |
-| A package is missing from Deliveries | Its emails may not include a tracking number, or use a format the board doesn't know (see [What it finds](#what-it-finds)). |
-| Spotify panel says "Spotify not working" | The message under it gives the reason. Usually the login needs redoing on the PC; then copy `tokens.json` to the Pi. |
-| Desktop, taskbar or a Chromium pop-up came back after an update | Run the matching command from step 4.6 again. |
-| Board doesn't load on the PC | Make sure exactly one copy of the server is running (see step 2). |
-
-## Older X11 desktops
-
-Untested. If `ps -e | grep -E 'labwc|wayfire|Xorg'` shows `Xorg` instead of `labwc`:
-- **Startup:** add this line to `~/.config/lxsession/LXDE-pi/autostart`:
-  ```
-  @chromium --no-memcheck --password-store=basic --kiosk --incognito --noerrdialogs --disable-infobars --check-for-update-interval=31536000 http://localhost:8080
-  ```
-- **Screen on/off:** use these sleep commands:
-  ```json
-  "off_command": "DISPLAY=:0 xset dpms force off",
-  "on_command": "DISPLAY=:0 xset dpms force on && DISPLAY=:0 xset s off -dpms"
-  ```
-
-## Future updates
-
-### Match Google Calendar event colors
-**Goal:** show each event in the color picked for it in Google Calendar (red for work, yellow for personal, and so on), instead of one color per feed.
-
-**Why it needs the API:** Google's secret iCal links (*Secret address in iCal format*) leave out per-event colors. A check on 2026-10-09 found no color information in any of the feeds (2,431 events in the main calendar).
-
-**Plan:**
-- **Google Cloud:** in the same project used for Fitbit, enable the **Google Calendar API** and add the read-only scope `https://www.googleapis.com/auth/calendar.readonly`.
-- **Server, sign-in:** request that scope alongside the Fitbit one, so a single Google sign-in at `/auth/fitbit` covers both. Requesting the new scope means signing in again once.
-- **Server, fetching:** for Google calendars, use the Calendar API instead of the iCal URL. That's `events.list` with `singleEvents=true` (which expands recurring events) and `timeMin`/`timeMax` set to the board's date range.
-- **Colors:** each event's `colorId` maps to a hex color via the `colors.get` endpoint. Events without a `colorId` use the calendar's own color from `calendarList`.
-- **Other calendars:** non-Google calendars keep using iCal URLs. In `config.json`, a feed could be marked e.g. `"google_calendar_id": "primary"` in place of `url`.
-- **Page:** no changes needed. It already colors each event from the server's `color` field.
-
-## Notes
-- **Pi Zero 2 W (512MB RAM):** use a JPEG background at your screen's resolution (1366×768 for the HannStar HF199H), not a large photo. The original 4.8MB, 2560×1440 background made the board very slow; the current `background-1366.jpg` is 254KB. The page only redraws when data changes. If Chromium is ever sluggish, raise the Spotify polling interval (10 s) on the last lines of `static/app.js`.
-- **Update times:** the clock updates every second, Spotify every 10 seconds, the calendar every 10 minutes, steps about every 5 minutes, and weather and package deliveries every 15 minutes.
-- **Your network:** any device on your network can open the board, including the Spotify play/pause buttons. Only run it on a trusted home network.
-- **Calendar errors:** if a feed fails to load, the rest of the board still loads. The failure is logged in the browser console.
-
-## HomeboardTouch development fork
-
-The development branch adds Docker-ready persistent data, touch-accessible
-calendar event details, configurable event emojis, and an optional local photo
-screensaver with clock. It also includes Calendar/Agenda/Photos/Settings navigation,
-optional household sign-in, protected settings, local phone photo uploads, and
-a network-only mobile PWA foundation. See the [Google Calendar setup](docs/GOOGLE-CALENDAR.md) for connecting separate Google accounts and editing ordinary events. See [Unraid deployment](docs/UNRAID.md) and the
-[development roadmap](docs/ROADMAP.md). The original installation above remains
-supported; the existing `config.json` is compatible and new features are optional.
-
-The development branch also includes a private recipe library and optional local video/caption extraction, social video link imports, and a PWA share target. See [Recipes and local AI setup](docs/RECIPES.md).
-
-Plan meals, see them in the household calendar and share a weekly shopping checklist: [Meals and groceries](docs/MEALS.md).
-
-### Weather radar
-
-Tap **Radar** on the weather card to view observed NOAA/NWS radar, with Southeast US (default), Columbia SC, Wilmington-area and continental US views, an animated loop or latest still image, and an interactive NWS radar link. Images refresh every five minutes only while the dialog is open and visible. No new API key or Docker container is needed; the browser must be able to reach radar.weather.gov. Forecasts still come from Open-Meteo. Radar areas are selectable, not automatically inferred from the configured coordinates.
-
-### Kitchen tools, seasonal themes and local assistant
-
-- **Convert**: switch between US volume, weight and Celsius/Fahrenheit. Volume-to-mass conversions are intentionally not offered without a specific ingredient density.
-- **Recipes → Start cooking**: one saved instruction at a time, back/next, scaled ingredient reference, timer and converter controls. Timer durations are suggestions from the saved step and require confirmation. One timer is supported. The session remains open during cooking, but is not persisted after closing/reloading.
-- **Space** in the sunrise/moon widget: locally calculated lunar phase, illumination, upcoming lunar quarters, next equinox/solstice and potential naked-eye planet viewing opportunities over the next 24 hours, plus sunrise/sunset from the weather location. Astronomy Engine calculates positions on Lyoton without an external API; 30-minute sampled planet viewing times are estimates, not guarantees of clear skies.
-- **Settings → Appearance → Seasonal theme**: Off, Automatic (US/Northern Hemisphere seasons and holiday accents), or a manual selection. The existing background/weather animation and light/dark palette are preserved. **Seasonal background decorations** independently enables a small, CSS-only overlay (petals, summer glow, autumn leaves, frost, Halloween pumpkins/bats, Christmas lights or confetti). It applies behind the calendar and in Appearance preview, not on the photo/ weather screensaver. It respects reduced motion and is hidden off the calendar.
-- **Family → Points & rewards**: assign a chore or task to a member and specify its points. Only new completions earn points, once per recurrence period. Undo reverses an award if the balance permits; deleting a task leaves its earned points intact. Add rewards with a point cost, select a member and redeem, with shared history. All signed-in household users can manage/redeem rewards (there is no separate parent approval system).
-- **Assistant**: type or use the microphone to transcribe locally through the existing Speaches setup. Review supported local commands (timers, groceries, chores, radar, sky, conversion and cooking navigation); use **Ask AI** for read-only answers from the configured Ollama model. Optionally include limited currently loaded calendar/weather/cooking context in the request. The model cannot execute commands or write data. An optional `assistant_ai.model` in config.json overrides the existing recipe model for the assistant. Prompts and answers are not persisted by Homeboard; Ollama/Speaches may have their own logs. No cloud speech service is used by Homeboard. Push-to-talk only; always-on wake word and spoken answers are future work.
-
-
-### Microphone troubleshooting
-
-Open **Assistant**, select a microphone from the dropdown (device labels may become available after the first recording), press **Start listening**, speak for a few seconds, then press **Stop listening**. Watch the level meter and listen to the original recording using the playback controls; you can download that clip for independent testing. The selection is stored only in that browser. No recording is retained by Homeboard after processing or closing the dialog. The server now decodes browser audio to 16 kHz mono PCM WAV, rejects nearly silent/very short clips, and gently increases very low audio levels with a bounded gain. The response includes measured peak/average levels and gain. If Whisper returns phrases such as "Thank you" on unclear audio, the interface warns you rather than suppressing legitimate speech. A clearly audible recording with an incorrect transcript indicates the next troubleshooting step is the Speaches model/configuration rather than the microphone path. By default it requests English (set `assistant_ai.asr_language` to an empty string for automatic detection) and temperature zero; the existing `whisper-1` alias is retained, with `assistant_ai.asr_model` configurable. The actual device and Speaches model must still be tested on your network.
-
-### Hands-free assistant
-
-The Assistant now has one **Send** action: explicit supported commands are
-handled by Homeboard and general questions by Ollama. On a Raspberry Pi, an
-optional local OpenWakeWord helper enables the **Hey Jarvis** wake phrase,
-bounded post-wake recording, silence detection, and local Speaches spoken
-responses. A custom trained ONNX model is needed for “Hey Homeboard”.
-See [Hands-free setup](docs/HANDS-FREE.md). This is opt-in per browser session;
-the microphone is not continuously streamed to the server.
+HomeBoardTouch builds on the original [Homeboard](https://github.com/ryanpeplin/Homeboard)
+project, retaining its lightweight display architecture and optional legacy
+integrations while expanding it into a touchscreen-first family organizer.
