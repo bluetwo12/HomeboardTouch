@@ -17,6 +17,14 @@ vm.runInContext(source.slice(0,source.indexOf("async function getJSON")) +
   source.slice(source.indexOf("const MAX_MONTH_OFFSET"),source.indexOf("function renderCalendar()")) +
   '\nfunction renderCalendar() {}\ncal = {month:"2026-12-01"};',ctx);
 const run = code=>vm.runInContext(code,ctx);
+// Shared dashboard, calendar, sunrise and screensaver clock format.
+run("cfg.clock_24h=false");
+for (const [h,m,expected] of [[0,0,"12:00 AM"],[9,5,"9:05 AM"],[12,0,"12:00 PM"],[23,59,"11:59 PM"]]) {
+  assert.equal(run(`fmtTime(new Date(2026,11,28,${h},${m}))`),expected);
+}
+run("cfg.clock_24h=true");
+assert.equal(run("fmtTime(new Date(2026,11,28,0,5))"),"00:05");
+assert.equal(run("fmtTime(new Date(2026,11,28,23,59))"),"23:59");
 (async()=>{
   run("moveMonth(1)");
   assert.equal(run("browsedMonth"),"2027-01");

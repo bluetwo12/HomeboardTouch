@@ -26,7 +26,7 @@ const eventLabel = (ev) => [ev.emoji, ev.title].filter(Boolean).join(" ");
 const dateKey = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const fmtTime = (d) => cfg.clock_24h
   ? `${pad(d.getHours())}:${pad(d.getMinutes())}`
-  : `${d.getHours() % 12 || 12}:${pad(d.getMinutes())}${d.getHours() < 12 ? "a" : "p"}`;
+  : `${d.getHours() % 12 || 12}:${pad(d.getMinutes())}${d.getHours() < 12 ? " AM" : " PM"}`;
 
 async function getJSON(name, url) {
   const r = await fetch(url);
@@ -46,7 +46,12 @@ function tick() {
   const minute = fmtTime(now);
   if (minute !== shownMinute) {
     shownMinute = minute;
-    $("clock").textContent = minute;
+    const clock = $("clock");
+    if (cfg.clock_24h) clock.textContent = minute;
+    else {
+      const [time, period] = minute.split(" ");
+      clock.replaceChildren(time, " ", el("span", "clock-period", period));
+    }
   }
   const day = dateKey(now);
   if (day !== shownDay) {
@@ -364,9 +369,7 @@ let idleTimer, photoTimer, frameSession = 0, photoIndex = 0, photos = [];
 const frame = $("photo-frame");
 function frameClock() {
   const now = new Date();
-  $("frame-clock").textContent = now.toLocaleTimeString(undefined, {
-    hour: "numeric", minute: "2-digit", hour12: !cfg.clock_24h
-  });
+  $("frame-clock").textContent = fmtTime(now);
   $("frame-date").textContent = now.toLocaleDateString(undefined, {
     weekday: "long", month: "long", day: "numeric"
   });
