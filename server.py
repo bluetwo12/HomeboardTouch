@@ -44,6 +44,8 @@ from recipe_links import first_url, import_link, platform
 from meal_planning import MealStore, day
 from family import FamilyStore
 import walmart_search
+import local_assistant
+import astronomy_data
 from recipe_video import local_post
 import uuid
 
@@ -58,6 +60,7 @@ RECIPES = RecipeStore(DATA_DIR)
 MEALS = MealStore(RECIPES)
 FAMILY = FamilyStore(DATA_DIR, CONFIG.get("display", {}))
 _voice_slot = threading.BoundedSemaphore(1)
+_assistant_slot = threading.BoundedSemaphore(1)
 VIDEO = VideoJobs(CONFIG.get("recipe_ai", {}))
 PORT = CONFIG.get("port", 8080)
 REDIRECT = "http://127.0.0.1:{port}/auth/{svc}/callback"
@@ -917,6 +920,10 @@ class Handler(BaseHTTPRequestHandler):
                     entries = MEALS.calendar_events(first,end)
                     return self.send(200, {**base,"events":sorted(base["events"]+entries,key=lambda e:(e["start"],e["title"]))})
                 return self.send(200, base)
+            if path == "/api/astronomy":
+                weather=CONFIG["weather"]
+                key="astronomy:"+str(weather["lat"])+":"+str(weather["lon"])
+                return self.send(200,cached(key,15*60,lambda: astronomy_data.sky(weather)))
             if path == "/api/weather":
                 return self.send(200, cached("wx", 15 * 60, fetch_weather))
             if path == "/api/fitbit":
@@ -971,6 +978,16 @@ class Handler(BaseHTTPRequestHandler):
                 if not self.signed_in():
                     return self.send(403, {"error":"Enable household sign-in for family tools."})
                 return self.send(200,FAMILY.mutate(self.read_json()))
+            if path == "/api/assistant":
+                if not self.signed_in():
+                    return self.send(403, {"error":"Sign in to use the local assistant."})
+                data=self.read_json()
+                if not _assistant_slot.acquire(blocking=False):
+                    return self.send(429, {"error":"Assistant is busy. Try again shortly."})
+                try:
+                    return self.send(200,local_assistant.answer(CONFIG,data))
+                finally:
+                    _assistant_slot.release()
             if path == "/api/voice":
                 if not self.signed_in() or self.headers.get("X-Homeboard-Request")!="1":
                     return self.send(403, {"error":"Sign in to use voice commands."})

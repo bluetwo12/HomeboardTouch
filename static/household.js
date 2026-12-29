@@ -55,6 +55,7 @@ async function initHousehold() {
   initRecipes();
   initMeals();
   initFamily();
+  initExtras();
   refreshGoogleStatus().catch(console.warn);
   const view = new URLSearchParams(location.search).get("view");
   selectView(location.hash.startsWith("#recipe-import=") || view === "recipes" ? "recipes" : view === "settings" ? "settings" : "calendar");
@@ -81,7 +82,7 @@ function selectView(name) {
   if (name === "meals") loadMeals(version);
   if (name === "groceries") loadGroceries(version);
   if (name === "photos") loadPhotoGallery(version);
-  if (name === "family") loadFamily();
+  if (name === "family") { if(familyData)renderFamily(); loadFamily(); }
   if (name === "settings") { loadSettings(version); loadGoogleSettings(version); loadDashboardLayout(version); }
 }
 
@@ -236,6 +237,7 @@ async function loadSettings(version) {
     backgroundOptions(data.appearance.background,photos);
     $("background-upload-status").textContent = "";
     $("setting-clock").checked = data.clock_24h;
+    $("setting-seasonal").value = data.seasonal_theme||"off";
     $("setting-weather-animation").checked = data.animate_weather !== false;
     $("setting-dim").value = data.background_dim;
     const weather = weatherBackgroundOptions(data.weather_background);
@@ -266,6 +268,7 @@ async function saveSettings(event) {
     appearance:{theme:$("setting-theme").value,accent:$("setting-accent").value,
       background_mode:$("setting-background-mode").value,background:$("setting-background").value},
     clock_24h:$("setting-clock").checked,
+    seasonal_theme:$("setting-seasonal").value,
     animate_weather:$("setting-weather-animation").checked,
     background_dim:Number($("setting-dim").value),
     weather_background:weatherFormOptions(),

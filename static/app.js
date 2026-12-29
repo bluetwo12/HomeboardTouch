@@ -54,6 +54,7 @@ function tick() {
     shownDay = day;
     $("date").textContent = now.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
     $("moon").textContent = moonPhase(now);
+    applySeasonalTheme(now);
     if (!first) { loadCalendar(true); loadWeather(true); delete last.packages; loadPackages(); }  // "tomorrow" is now "today"
   }
 }
@@ -379,7 +380,7 @@ function nextPhoto() {
 $("frame-photo").addEventListener("error", () => $("frame-photo").removeAttribute("src"));
 async function startFrame() {
   if (!cfg.screensaver?.enabled || asleep || !frame.hidden) return;
-  if ($("event-dialog").open) { resetIdle(); return; }
+  if (document.querySelector("dialog[open]:not(#weather-radar-dialog)")) { resetIdle(); return; }
   if ($("weather-radar-dialog").open) $("weather-radar-dialog").close();
   const session = ++frameSession;
   frame.dataset.mode = cfg.screensaver.mode === "weather" ? "weather" : "photos";
@@ -578,6 +579,7 @@ async function refreshDisplay() {
     const image = mode === "image" && !!cfg.background;
     document.documentElement.dataset.theme = cfg.theme || "legacy";
     document.documentElement.dataset.accent = cfg.accent || "default";
+    applySeasonalTheme(new Date());
     document.documentElement.dataset.image = String(image);
     document.documentElement.dataset.backgroundMode = mode;
     document.documentElement.dataset.weatherPalette = weatherBackgroundOptions(cfg.weather_background).palette;

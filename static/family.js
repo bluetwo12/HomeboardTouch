@@ -77,7 +77,7 @@ function renderFamilyLayout() {
 }
 function renderFamily() {
   if (!familyData) return;
-  const target=$("family-lists");target.replaceChildren();
+  const target=$("family-lists");target.replaceChildren();renderRewards();
   const groups=[
     ["Family members","profile","profiles",familyData.profiles],
     ["Chores","chore","tasks",familyData.tasks.filter(x=>x.category==="chore")],
@@ -101,8 +101,8 @@ function renderFamily() {
       if(kind==="profiles"){const dot=el("span","dot");dot.style.background=item.color;dot.style.display="inline-block";dot.style.width="12px";dot.style.height="12px";dot.style.marginRight="7px";content.append(dot);}
       content.append(title);
       const member=familyProfile(item.assignee);
-      const details=kind==="tasks"?[item.list,member?.title,item.recurrence,item.due?"Due "+item.due:""].filter(Boolean).join(" · "):
-        kind==="countdowns"?countdownLabel(item.date)+" · "+item.date:kind==="announcements"?item.body:kind==="profiles"?item.calendars.length+" calendars":"";
+      const details=kind==="tasks"?[item.list,member?.title,item.recurrence,item.points?item.points+" pts":"",item.due?"Due "+item.due:""].filter(Boolean).join(" · "):
+        kind==="countdowns"?countdownLabel(item.date)+" · "+item.date:kind==="announcements"?item.body:kind==="profiles"?item.calendars.length+" calendars · "+(item.points||0)+" pts":"";
       if(details){const meta=el("small",null,details);if(member)meta.style.borderLeft="3px solid "+member.color; if(member)meta.style.paddingLeft="6px";content.append(meta);}
       row.append(content,familyButton("Edit",()=>openFamilyEditor(type,item)),familyButton("Delete",()=>{if(confirm("Delete "+item.title+"?"))familyChange({action:"delete",kind,id:item.id});}));
       group.append(row);
@@ -152,6 +152,7 @@ function editFamilyFields(){
   $("family-date").required=kind==="countdown";
   $("family-profile-fields").hidden=kind!=="profile";
   $("family-body-label").hidden=kind!=="announcement";
+  $("family-cost-label").hidden=kind!=="reward";
 }
 function openFamilyEditor(type="todo",item=null,title=""){
   familyEditing=item;
@@ -159,6 +160,7 @@ function openFamilyEditor(type="todo",item=null,title=""){
   $("family-title").value=item?.title||title;
   $("family-list-name").value=item?.list||"Household";
   $("family-repeat").value=item?.recurrence||(type==="chore"?"daily":"once");
+  $("family-points").value=item?.points??(type==="chore"?10:0);$("family-cost").value=item?.cost??50;
   $("family-date").value=item?.date||item?.due||"";
   $("family-avatar").value=item?.avatar||"";$("family-color").value=item?.color||"#a8d4ff";
   $("family-body").value=item?.body||"";
@@ -185,12 +187,13 @@ async function submitFamily(e){
       await mealPost("/api/groceries",{week:current.week,action:"add",text:title});
       if(activeView==="groceries")await loadGroceries();
     }else{
-      const kind=type==="profile"?"profiles":type==="announcement"?"announcements":type==="countdown"?"countdowns":"tasks";
+      const kind=type==="profile"?"profiles":type==="announcement"?"announcements":type==="countdown"?"countdowns":type==="reward"?"rewards":"tasks";
       const item={title};
       if(kind==="profiles")Object.assign(item,{color:$("family-color").value,avatar:$("family-avatar").value,calendars:[...$("family-calendar-choices").querySelectorAll("input:checked")].map(x=>x.value)});
-      if(kind==="tasks")Object.assign(item,{category:type,list:$("family-list-name").value,recurrence:$("family-repeat").value,due:date,assignee:$("family-assignee").value});
+      if(kind==="tasks")Object.assign(item,{category:type,list:$("family-list-name").value,recurrence:$("family-repeat").value,due:date,assignee:$("family-assignee").value,points:Number($("family-points").value)});
       if(kind==="announcements")item.body=$("family-body").value;
       if(kind==="countdowns")item.date=date;
+      if(kind==="rewards")item.cost=Number($("family-cost").value);
       await familyChange({action:"save",kind,id:familyEditing?.id,item},true);
     }
     $("family-editor").close();
@@ -220,10 +223,13 @@ function updateKitchenTimer(){
   $("timer-open").classList.toggle("timer-done",done);
   $("timer-widget").hidden=!kitchenTimer;$("timer-widget-time").textContent=done?"Time’s up!":timerFormat(remaining);
   $("timer-status").textContent=done?"Time’s up!":remaining?"Timer running":"";
+  const cookingTimer=$("cooking-timer-state");const cookStatus=done?"Timer: Time’s up!":remaining?"Timer: "+timerFormat(remaining):"";
+  if(cookingTimer.textContent!==cookStatus)cookingTimer.textContent=cookStatus;
   if(done&&!timerRang){timerRang=true;kitchenTimer.notified=true;saveTimer();ringTimer();if(!frame.hidden)stopFrame();if(!document.querySelector("dialog[open]"))$("timer-dialog").showModal();}
 }
 function startKitchenTimer(seconds){
   if(!Number.isSafeInteger(seconds)||seconds<1||seconds>86400)throw new Error("Choose a duration from one second to 24 hours.");
+  if(kitchenTimer?.deadline>Date.now()&&!confirm("Replace the running kitchen timer?"))throw new Error("Existing timer kept.");
   enableTimerAudio();kitchenTimer={deadline:Date.now()+seconds*1000};timerRang=false;saveTimer();updateKitchenTimer();
 }
 let voiceRecorder=null,voiceStream=null,voiceStop=null;
@@ -259,8 +265,9 @@ function parseKitchenDuration(text){
   return seconds;
 }
 function reviewVoice(){
-  const text=$("voice-text").value.trim();
-  if(/\btimer\b/i.test(text)){
+  const text=$("voice-text").value.trim().replace(/^hey homeboard[, ]*/i,"");
+  if(handleExtraCommand(text))return;
+  if(/^(?:set|start|create)\s+(?:a\s+)?(?:\w+\s+)?timer\b/i.test(text)||/^timer\b/i.test(text)){
     const seconds=parseKitchenDuration(text);
     if(!seconds||seconds>86400){$("voice-status").textContent="Say a duration such as five minutes.";return;}
     $("voice-dialog").close();$("timer-minutes").value=Math.floor(seconds/60);$("timer-seconds").value=seconds%60;$("timer-dialog").showModal();return;
@@ -269,7 +276,7 @@ function reviewVoice(){
   if(m){$("voice-dialog").close();openFamilyEditor("grocery",null,m[1]);return;}
   m=text.match(/^(?:add|create)\s+(?:a\s+)?(?:task|chore|reminder)\s*[:,-]?\s*(.+)$/i);
   if(m){$("voice-dialog").close();openFamilyEditor(/\bchore\b/i.test(text)?"chore":/\breminder\b/i.test(text)?"reminder":"todo",null,m[1]);return;}
-  $("voice-status").textContent="Supported commands: timer, add groceries, add a task, chore, or reminder.";
+  $("voice-status").textContent="Try a timer, adding groceries or tasks, show radar, show astronomy, or next cooking step. For questions use Ask AI.";
 }
 function initFamily(){
   $("quick-add").hidden=!sessionInfo.authenticated;$("voice-open").hidden=!sessionInfo.authenticated;
@@ -294,7 +301,7 @@ function initFamily(){
   $("timer-cancel").onclick=()=>{kitchenTimer=null;timerRang=false;saveTimer();updateKitchenTimer();};
   $("timer-form").onsubmit=e=>{e.preventDefault();try{startKitchenTimer(Number($("timer-minutes").value)*60+Number($("timer-seconds").value));$("timer-dialog").close();}catch(err){$("timer-status").textContent=err.message;}};
   document.querySelectorAll(".timer-presets button").forEach(b=>b.onclick=()=>{$("timer-minutes").value=b.dataset.minutes;$("timer-seconds").value=0;});
-  $("voice-open").onclick=()=>{$("voice-status").textContent="";$("voice-text").value="";$("voice-dialog").showModal();};
+  $("voice-open").onclick=openLocalAssistant;
   $("voice-close").onclick=()=>$("voice-dialog").close();
   $("voice-dialog").addEventListener("close",stopVoice);$("voice-record").onclick=recordVoice;$("voice-run").onclick=reviewVoice;
   updateKitchenTimer();setInterval(updateKitchenTimer,500);

@@ -273,6 +273,7 @@ function scaledIngredient(line, factor) {
 function openRecipeDetail(r, options={}) {
   currentRecipe=r;
   $("recipe-plan").hidden=!!options.readOnly;
+  $("recipe-cook").hidden=!r.steps?.length;
   $("recipe-grocery").hidden=!!options.readOnly || !r.id || !r.ingredients?.length;
   $("recipe-edit").hidden=!!options.readOnly;
   $("recipe-delete").hidden=!!options.readOnly; const body=$("recipe-detail-body"); body.replaceChildren(el("h2",null,r.title));
@@ -299,6 +300,10 @@ function openRecipeDetail(r, options={}) {
     if(url) { const link=el("a",null,title);link.href=url;link.target="_blank";link.rel="noopener noreferrer";sources.append(link); }
   }
   body.append(sources);
+  $("recipe-cook").onclick=()=>{
+    const snapshot=[...ingredients.children].map(x=>x.textContent);
+    $("recipe-detail").close();openGuidedCooking(r,snapshot);
+  };
   $("recipe-detail").showModal();
 }
 

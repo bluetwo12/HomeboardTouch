@@ -19,6 +19,7 @@ def preferences(config):
             "background": display.get("background", ""),
         },
         "weather_background": {**DEFAULT_WEATHER, **{k:v for k,v in display.get("weather_background",{}).items() if k in DEFAULT_WEATHER}},
+        "seasonal_theme": display.get("seasonal_theme", "off"),
         "clock_24h": display.get("clock_24h", True),
         "animate_weather": display.get("animate_weather", True),
         "background_dim": display.get("background_dim", 0.15),
@@ -34,8 +35,12 @@ def preferences(config):
 
 def update_preferences(config, data, backgrounds=()):
     """Return a new config with validated settings, preserving all integrations."""
+    if isinstance(data,dict) and "seasonal_theme" not in data:
+        data={**data,"seasonal_theme":preferences(config)["seasonal_theme"]}
     if not isinstance(data, dict) or set(data) != set(preferences(config)):
         raise ValueError("Invalid settings fields.")
+    if data["seasonal_theme"] not in ("off","auto","spring","summer","autumn","winter","halloween","christmas","newyear"):
+        raise ValueError("Choose a supported seasonal theme.")
     appearance = data["appearance"]
     if not isinstance(appearance, dict) or set(appearance) != {"theme", "accent", "background_mode", "background"}:
         raise ValueError("Invalid appearance settings.")
@@ -95,7 +100,7 @@ def update_preferences(config, data, backgrounds=()):
     updated = copy.deepcopy(config)
     display = updated.setdefault("display", {})
     display.update(appearance)
-    display.update(clock_24h=data["clock_24h"], background_dim=dim,
+    display.update(seasonal_theme=data["seasonal_theme"],clock_24h=data["clock_24h"], background_dim=dim,
                    animate_weather=data["animate_weather"], weather_background=weather,
                    calendar_return_minutes=data["calendar_return_minutes"],
                    screensaver={**display.get("screensaver", {}), **screen})

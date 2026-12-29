@@ -372,6 +372,19 @@ class HouseholdHTTP(unittest.TestCase):
             self.assertIn(b"whisper-1",local.call_args.args[1])
         self.assertEqual(self.request("POST","/api/voice",b"x",{"Content-Type":"audio/webm"})[0],401)
 
+    def test_local_assistant_auth_and_response(self):
+        payload={"question":"What is for dinner?", "context":"Dinner: soup"}
+        self.assertEqual(self.request("POST","/api/assistant",payload,JSON_HEADERS)[0],401)
+        headers=self.login()
+        self.assertEqual(self.request("POST","/api/assistant",payload,{"Cookie":headers["Cookie"],**JSON_HEADERS})[0],403)
+        self.app.CONFIG["recipe_ai"].update(ollama_url="http://lyoton:11434",model="local")
+        with patch.object(self.app.local_assistant,"local_post",return_value={"message":{"content":"Soup."}}) as local:
+            status,_,body=self.request("POST","/api/assistant",payload,headers)
+            self.assertEqual(status,200,body)
+            self.assertEqual(json.loads(body)["answer"],"Soup.")
+            local.assert_called_once()
+        self.assertEqual(self.request("POST","/api/assistant",{"question":""},headers)[0],400)
+
     def test_weather_background_and_screensaver_settings(self):
         headers=self.login()
         self.app.CONFIG["display"].pop("weather_background",None)

@@ -1,0 +1,38 @@
+/* Seasonal accents never replace the chosen light/dark palette or weather background. */
+html[data-season="spring"] { --hh-accent:#89c59b; --accent-ink:#163925; }
+html[data-season="summer"] { --hh-accent:#f1cf70; --accent-ink:#45350a; }
+html[data-season="autumn"] { --hh-accent:#e5ad76; --accent-ink:#45270e; }
+html[data-season="winter"] { --hh-accent:#a9d4f5; --accent-ink:#133656; }
+html[data-season="halloween"] { --hh-accent:#f0a35e; --accent-ink:#44220c; }
+html[data-season="christmas"] { --hh-accent:#a6d9af; --accent-ink:#183b26; }
+html[data-season="newyear"] { --hh-accent:#e7d29b; --accent-ink:#3d3011; }
+html[data-season]:not([data-season="off"]) { --today:var(--hh-accent); --ring:var(--hh-accent); }
+html[data-season]:not([data-season="off"]) #navigation { border-bottom:2px solid var(--hh-accent); }
+html[data-season="christmas"] #navigation { border-image:repeating-linear-gradient(110deg,#c85f5f 0 14px,#e4efdf 14px 28px,#5c8767 28px 42px) 1; }
+html[data-season="halloween"] #navigation { border-image:repeating-linear-gradient(110deg,#e3a45c 0 14px,#695184 14px 28px) 1; }
+#convert-result { display:block;font-size:clamp(28px,5vw,48px);font-weight:600;overflow-wrap:anywhere;padding:16px 0;color:var(--hh-ink); }
+#astronomy-open { grid-column:1/-1; min-height:44px;padding:5px 12px;font-size:13px; }
+#astro { align-items:center; }
+.lunar-card { display:flex;align-items:center;gap:20px;margin:12px 0; }
+.lunar-icon { font-size:76px; }
+.lunar-card h3,.lunar-card p { margin:6px 0; }
+.sky-times { display:flex;gap:12px; }
+.sky-times>div { flex:1;background:var(--hh-bg);border-radius:10px;padding:12px; }
+.sky-times strong,.sky-times small { display:block; }
+.sky-phase { display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--hh-line); }
+.extra-note { color:var(--hh-muted);font-size:13px; }
+#cooking-dialog { width:min(94vw,850px); }
+.cooking-header,.cooking-controls { display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;align-items:center; }
+.cooking-header h2 { margin:0; }
+#cooking-progress { margin-top:18px;color:var(--hh-muted);font-weight:600; }
+#cooking-step { font-size:clamp(24px,4vw,48px);line-height:1.28;overflow-wrap:anywhere;min-height:2em;margin:20px 0; }
+.cooking-controls { margin:12px 0; }
+.cooking-controls button { flex:1;min-height:52px; }
+#cooking-dialog details { margin:18px 0; }
+#assistant-answer { white-space:pre-wrap;overflow-wrap:anywhere;padding:14px;background:var(--hh-bg);border-radius:10px;line-height:1.5; }
+#family-rewards { border:1px solid var(--hh-line);background:var(--hh-surface);border-radius:12px;padding:16px;margin-bottom:20px; }
+.reward-balances { display:flex;flex-wrap:wrap;gap:10px;margin:12px 0; }
+.reward-balance { display:flex;flex-direction:column;gap:7px;min-width:120px;background:var(--hh-bg);border-radius:10px;padding:14px; }
+.reward-balance strong { font-size:24px; }
+#family-rewards .family-row { flex-wrap:wrap; }
+#family-rewards select { min-height:44px;color:var(--hh-ink);background:var(--hh-bg);border:1px solid var(--hh-line);border-radius:8px;padding:8px; }

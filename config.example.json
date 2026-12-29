@@ -6,6 +6,7 @@
     "background": "backgrounds/background-1366.jpg",
     "theme": "charcoal",
     "accent": "default",
+    "seasonal_theme": "off",
     "background_mode": "plain",
     "clock_24h": true,
     "calendar_return_minutes": 3,
@@ -49,6 +50,7 @@
   "recipe_import": { "youtube_api_key": "" },
   "walmart_search": { "searxng_url": "" },
   "recipe_ai": { "ollama_url": "", "model": "", "asr_url": "" },
+  "assistant_ai": { "model": "" },
 
   "weather": {
     "lat": 40.7128,

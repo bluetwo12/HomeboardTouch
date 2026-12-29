@@ -16,11 +16,12 @@
 <link rel="stylesheet" href="weather.css">
 <link rel="stylesheet" href="weather-background.css">
 <link rel="stylesheet" href="family.css">
+<link rel="stylesheet" href="extras.css">
 </head>
 <body>
 <div id="bg"><div id="weather-background" class="weather-backdrop" aria-hidden="true" hidden></div></div>
 <nav id="navigation" aria-label="Main navigation">
-  <span class="nav-brand"><span aria-hidden="true" class="nav-mark">⌂</span> Homeboard</span>
+  <span class="nav-brand"><span aria-hidden="true" class="nav-mark" id="seasonal-mark">⌂</span> Homeboard</span>
   <div class="nav-links">
     <button type="button" data-view="calendar" aria-current="page">Calendar</button>
     <button type="button" data-view="agenda">Agenda</button>
@@ -32,8 +33,9 @@
     <button type="button" data-view="settings">Settings</button>
   </div>
   <button type="button" id="quick-add" hidden>+ Add</button>
+  <button type="button" id="converter-open">Convert</button>
   <button type="button" id="timer-open">Timer</button>
-  <button type="button" id="voice-open" hidden>Voice</button>
+  <button type="button" id="voice-open" hidden>Assistant</button>
   <button type="button" id="sign-out" hidden>Sign out</button>
 </nav>
 <main id="board">
@@ -82,6 +84,7 @@
     <div id="astro" class="card">
       <div><div class="label"><i class="wi wi-sunrise"></i> Sunrise</div><div id="sunrise">--</div></div>
       <div><div class="label"><i class="fa-solid fa-moon"></i> Moon</div><div id="moon">--</div></div>
+      <button class="secondary" type="button" id="astronomy-open">Sky</button>
     </div>
 
     <div id="packages" class="card" hidden>
@@ -113,6 +116,7 @@
   <section id="family-view" class="household-view" hidden>
     <header class="view-header"><h1>Family</h1><button type="button" class="primary" id="family-new">+ Add</button></header>
     <p id="family-status" role="status"></p>
+    <div id="family-rewards"></div>
     <div id="family-lists"></div>
   </section>
   <section id="photos-view" class="household-view" hidden>
@@ -183,6 +187,7 @@
             <option value="default">Theme default</option><option value="mint">Mint</option><option value="blue">Blue</option>
             <option value="amber">Amber</option><option value="rose">Rose</option><option value="violet">Violet</option>
           </select></label>
+          <label>Seasonal theme<select id="setting-seasonal"><option value="off">Off</option><option value="auto">Automatic</option><option value="spring">Spring</option><option value="summer">Summer</option><option value="autumn">Autumn</option><option value="winter">Winter</option><option value="halloween">Halloween</option><option value="christmas">Christmas</option><option value="newyear">New Year</option></select></label>
           <label>Background<select id="setting-background-mode"><option value="plain">Plain color</option><option value="image">Photo / image</option><option value="weather">Animated weather</option></select></label>
           <label id="setting-background-label">Choose image<select id="setting-background"></select></label>
         </div>
@@ -290,7 +295,7 @@
   </form>
 </dialog>
 <dialog id="recipe-detail" class="recipe-dialog">
-  <div class="recipe-actions"><button id="recipe-detail-close" class="secondary">Close</button><button id="recipe-plan" class="primary">Plan meal</button><button id="recipe-grocery" class="secondary">Add ingredients to groceries</button><button id="recipe-edit" class="secondary">Edit</button><button id="recipe-delete" class="secondary">Delete</button></div>
+  <div class="recipe-actions"><button id="recipe-detail-close" class="secondary">Close</button><button id="recipe-cook" class="primary" type="button">Start cooking</button><button id="recipe-plan" class="primary">Plan meal</button><button id="recipe-grocery" class="secondary">Add ingredients to groceries</button><button id="recipe-edit" class="secondary">Edit</button><button id="recipe-delete" class="secondary">Delete</button></div>
   <div id="recipe-detail-body"></div>
 </dialog>
 <dialog id="recipe-grocery-dialog" class="recipe-dialog" aria-labelledby="recipe-grocery-title">
@@ -400,12 +405,13 @@
 <dialog id="family-editor" class="family-dialog">
   <form id="family-form">
     <h2>Add or edit household item</h2>
-    <label>Type<select id="family-kind"><option value="event">Calendar event</option><option value="grocery">Grocery item</option><option value="todo">To-do</option><option value="chore">Chore</option><option value="reminder">Reminder</option><option value="profile">Family member</option><option value="announcement">Announcement</option><option value="countdown">Countdown</option></select></label>
+    <label>Type<select id="family-kind"><option value="event">Calendar event</option><option value="grocery">Grocery item</option><option value="todo">To-do</option><option value="chore">Chore</option><option value="reminder">Reminder</option><option value="profile">Family member</option><option value="announcement">Announcement</option><option value="countdown">Countdown</option><option value="reward">Reward</option></select></label>
     <label>Name / title<input id="family-title" required maxlength="100"></label>
     <div id="family-task-fields" hidden>
       <label>List<input id="family-list-name" value="Household" maxlength="60" list="family-list-options"></label>
       <datalist id="family-list-options"><option>Household</option><option>Personal</option><option>Weekend</option></datalist>
       <label>Assign to<select id="family-assignee"></select></label>
+      <label>Points for completing (assigned member)<input type="number" id="family-points" min="0" max="10000" value="0"></label>
       <label>Repeat<select id="family-repeat"><option value="once">Once</option><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option></select></label>
     </div>
     <label id="family-date-label" hidden>Date<input type="date" id="family-date"></label>
@@ -414,6 +420,7 @@
       <label>Color<input id="family-color" type="color" value="#a8d4ff"></label>
       <fieldset><legend>Calendars</legend><div id="family-calendar-choices"></div></fieldset>
     </div>
+    <label id="family-cost-label" hidden>Reward cost (points)<input type="number" id="family-cost" min="1" max="10000" value="50"></label>
     <label id="family-body-label" hidden>Message<textarea id="family-body" maxlength="500"></textarea></label>
     <p id="family-editor-status" role="status"></p>
     <div class="event-editor-buttons"><button type="button" id="family-cancel" class="secondary">Cancel</button><button type="submit" id="family-submit" class="primary">Save</button></div>
@@ -426,11 +433,34 @@
     <p id="timer-status" role="status"></p><div class="event-editor-buttons"><button id="timer-cancel" type="button" class="secondary">Clear timer</button><button id="timer-close" type="button" class="secondary">Close</button><button type="submit" class="primary">Start</button></div>
   </form>
 </dialog>
-<dialog id="voice-dialog" class="family-dialog"><h2>Voice command</h2>
-  <p>Record a short command, then review it before running it. Try “set a timer for five minutes” or “add milk to groceries”.</p>
+<dialog id="voice-dialog" class="family-dialog"><h2>Local assistant</h2>
+  <p>Type or record a question or command. Your configured local Ollama and Speaches services handle AI requests.</p>
   <button type="button" class="primary" id="voice-record">Start listening</button>
-  <label>Command<input id="voice-text" maxlength="1000"></label><p id="voice-status" role="status"></p>
-  <div class="event-editor-buttons"><button type="button" class="secondary" id="voice-close">Close</button><button type="button" class="primary" id="voice-run">Review command</button></div>
+  <label>Question or command<input id="voice-text" maxlength="1500" placeholder="What is on today’s calendar?"></label>
+  <label class="check-line"><input type="checkbox" id="assistant-context"> Include today's loaded events, weather, meals and active cooking step in AI request</label>
+  <p id="voice-status" role="status"></p><div id="assistant-answer" aria-live="polite" hidden></div>
+  <div class="event-editor-buttons"><button type="button" class="secondary" id="voice-close">Close</button><button type="button" class="primary" id="voice-run">Review command</button><button type="button" class="primary" id="assistant-ask">Ask AI</button></div>
+</dialog>
+<dialog id="converter-dialog" class="family-dialog" aria-labelledby="converter-title">
+  <h2 id="converter-title">Kitchen converter</h2>
+  <label>Measurement<select id="convert-kind"><option value="volume">Volume (US)</option><option value="mass">Weight</option><option value="temperature">Temperature</option></select></label>
+  <label>Amount<input type="number" id="convert-amount" value="1" step="any"></label>
+  <div class="form-cols"><label>From<select id="convert-from"></select></label><label>To<select id="convert-to"></select></label></div>
+  <output id="convert-result" aria-live="polite"></output><p>Volume and weight are separate: cups to grams depends on the ingredient.</p>
+  <form method="dialog"><button class="secondary">Close</button></form>
+</dialog>
+<dialog id="astronomy-dialog" class="family-dialog" aria-labelledby="astronomy-title">
+  <h2 id="astronomy-title">Sky tonight</h2><div id="astronomy-details"></div>
+  <form method="dialog"><button class="secondary">Close</button></form>
+</dialog>
+<dialog id="cooking-dialog" class="family-dialog" aria-labelledby="cooking-title">
+  <div class="cooking-header"><h2 id="cooking-title">Cooking</h2><button type="button" id="cooking-close" class="secondary">Exit</button></div>
+  <div id="cooking-progress"></div><p id="cooking-step"></p>
+  <div class="cooking-controls"><button type="button" id="cooking-prev" class="secondary">Previous</button><button type="button" id="cooking-next" class="primary">Next step</button></div>
+  <div class="cooking-controls"><button type="button" id="cooking-timer" class="secondary">Set timer</button><button type="button" id="cooking-voice" class="secondary">Assistant</button><button type="button" id="cooking-convert" class="secondary">Convert</button></div>
+  <details><summary>Ingredients</summary><ul id="cooking-ingredients"></ul></details>
+  <p id="cooking-timer-state" role="status"></p>
+  <p id="cooking-note"></p>
 </dialog>
 <button id="photo-frame" hidden aria-label="Exit screensaver">
   <img id="frame-photo" alt="">
@@ -450,6 +480,7 @@
 <script src="weather-background.js"></script>
 <script src="weather-radar.js"></script>
 <script src="family.js"></script>
+<script src="extras.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

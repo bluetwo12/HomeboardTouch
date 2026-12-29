@@ -2,3 +2,5 @@ certifi
 icalendar>=6.0
 recurring-ical-events>=3.0
 Pillow>=12.0
+
+astronomy-engine==2.1.19
