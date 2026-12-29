@@ -36,6 +36,7 @@
   <button type="button" id="converter-open">Convert</button>
   <button type="button" id="timer-open">Timer</button>
   <button type="button" id="voice-open" hidden>Assistant</button>
+  <button type="button" id="wake-indicator" hidden aria-label="Disable hands-free listening">Hands-free</button>
   <button type="button" id="sign-out" hidden>Sign out</button>
 </nav>
 <main id="board">
@@ -174,6 +175,15 @@
       <p id="family-layout-status" role="status"></p>
     </section>
     <p id="settings-status" role="status"></p>
+    <section id="wake-settings" class="settings-section" hidden>
+      <h2>Hands-free assistant on this device</h2>
+      <p>Start the local Pi wake helper and enter its pairing key. Only recordings after the wake phrase are sent for transcription. Listening stops if this page closes, loses its connection, or is hidden.</p>
+      <label>Wake helper pairing key<input id="wake-key" type="password" autocomplete="off" placeholder="Key from the Pi"></label>
+      <label class="check-line"><input id="wake-speech" type="checkbox" checked> Speak responses using local Speaches</label>
+      <label class="check-line"><input id="wake-context" type="checkbox"> Include currently loaded household context in hands-free questions</label>
+      <div class="event-editor-buttons"><button type="button" id="wake-enable" class="primary">Enable hands-free</button><button type="button" id="wake-disable" class="secondary" disabled>Disable</button><button type="button" id="wake-test-speech" class="secondary">Test spoken response</button></div>
+      <p id="wake-status" role="status">Hands-free is off.</p>
+    </section>
     <form id="settings-form" hidden>
       <fieldset>
         <legend>Appearance</legend>
@@ -443,7 +453,7 @@
   <label>Question or command<input id="voice-text" maxlength="1500" placeholder="What is on today’s calendar?"></label>
   <label class="check-line"><input type="checkbox" id="assistant-context"> Include today's loaded events, weather, meals and active cooking step in AI request</label>
   <p id="voice-status" role="status"></p><div id="assistant-answer" aria-live="polite" hidden></div>
-  <div class="event-editor-buttons"><button type="button" class="secondary" id="voice-close">Close</button><button type="button" class="primary" id="voice-run">Review command</button><button type="button" class="primary" id="assistant-ask">Ask AI</button></div>
+  <div class="event-editor-buttons"><button type="button" class="secondary" id="voice-close">Close</button><button type="button" class="primary" id="assistant-ask">Send</button></div>
 </dialog>
 <dialog id="converter-dialog" class="family-dialog" aria-labelledby="converter-title">
   <h2 id="converter-title">Kitchen converter</h2>
@@ -485,6 +495,7 @@
 <script src="weather-radar.js"></script>
 <script src="family.js"></script>
 <script src="extras.js"></script>
+<script src="wake.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

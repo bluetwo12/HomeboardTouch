@@ -423,3 +423,13 @@ Tap **Radar** on the weather card to view observed NOAA/NWS radar, with Southeas
 ### Microphone troubleshooting
 
 Open **Assistant**, select a microphone from the dropdown (device labels may become available after the first recording), press **Start listening**, speak for a few seconds, then press **Stop listening**. Watch the level meter and listen to the original recording using the playback controls; you can download that clip for independent testing. The selection is stored only in that browser. No recording is retained by Homeboard after processing or closing the dialog. The server now decodes browser audio to 16 kHz mono PCM WAV, rejects nearly silent/very short clips, and gently increases very low audio levels with a bounded gain. The response includes measured peak/average levels and gain. If Whisper returns phrases such as "Thank you" on unclear audio, the interface warns you rather than suppressing legitimate speech. A clearly audible recording with an incorrect transcript indicates the next troubleshooting step is the Speaches model/configuration rather than the microphone path. By default it requests English (set `assistant_ai.asr_language` to an empty string for automatic detection) and temperature zero; the existing `whisper-1` alias is retained, with `assistant_ai.asr_model` configurable. The actual device and Speaches model must still be tested on your network.
+
+### Hands-free assistant
+
+The Assistant now has one **Send** action: explicit supported commands are
+handled by Homeboard and general questions by Ollama. On a Raspberry Pi, an
+optional local OpenWakeWord helper enables the **Hey Jarvis** wake phrase,
+bounded post-wake recording, silence detection, and local Speaches spoken
+responses. A custom trained ONNX model is needed for “Hey Homeboard”.
+See [Hands-free setup](docs/HANDS-FREE.md). This is opt-in per browser session;
+the microphone is not continuously streamed to the server.

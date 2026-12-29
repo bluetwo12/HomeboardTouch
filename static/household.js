@@ -36,6 +36,7 @@ async function initHousehold() {
   $("sign-out").hidden = !sessionInfo.authenticated;
   $("sign-out").addEventListener("click", async () => {
     try {
+      disableWake();
       await requestJSON("/api/logout",{method:"POST",headers:writeHeaders()});
       goToLogin();
     } catch (e) { alert(e.message); }
@@ -56,6 +57,7 @@ async function initHousehold() {
   initMeals();
   initFamily();
   initExtras();
+  initWake();
   refreshGoogleStatus().catch(console.warn);
   const view = new URLSearchParams(location.search).get("view");
   selectView(location.hash.startsWith("#recipe-import=") || view === "recipes" ? "recipes" : view === "settings" ? "settings" : "calendar");

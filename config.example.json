@@ -51,7 +51,7 @@
   "recipe_import": { "youtube_api_key": "" },
   "walmart_search": { "searxng_url": "" },
   "recipe_ai": { "ollama_url": "", "model": "", "asr_url": "" },
-  "assistant_ai": { "model": "", "asr_model": "whisper-1", "asr_language": "en" },
+  "assistant_ai": { "model": "", "asr_model": "whisper-1", "asr_language": "en", "tts_url": "", "tts_model": "speaches-ai/Kokoro-82M-v1.0-ONNX", "tts_voice": "af_heart" },
 
   "weather": {
     "lat": 40.7128,

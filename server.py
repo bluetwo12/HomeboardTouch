@@ -62,6 +62,7 @@ MEALS = MealStore(RECIPES)
 FAMILY = FamilyStore(DATA_DIR, CONFIG.get("display", {}))
 _voice_slot = threading.BoundedSemaphore(1)
 _assistant_slot = threading.BoundedSemaphore(1)
+_speech_slot = threading.BoundedSemaphore(1)
 VIDEO = VideoJobs(CONFIG.get("recipe_ai", {}))
 PORT = CONFIG.get("port", 8080)
 REDIRECT = "http://127.0.0.1:{port}/auth/{svc}/callback"
@@ -979,6 +980,16 @@ class Handler(BaseHTTPRequestHandler):
                 if not self.signed_in():
                     return self.send(403, {"error":"Enable household sign-in for family tools."})
                 return self.send(200,FAMILY.mutate(self.read_json()))
+            if path == "/api/assistant/speech":
+                if not self.signed_in():
+                    return self.send(403,{"error":"Sign in to use local speech."})
+                data=self.read_json()
+                if not _speech_slot.acquire(blocking=False):
+                    return self.send(429,{"error":"Speech is busy. Try again shortly."})
+                try:
+                    return self.send(200,local_assistant.speak(CONFIG,data),"audio/wav")
+                finally:
+                    _speech_slot.release()
             if path == "/api/assistant":
                 if not self.signed_in():
                     return self.send(403, {"error":"Sign in to use the local assistant."})

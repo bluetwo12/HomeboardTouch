@@ -396,6 +396,18 @@ class HouseholdHTTP(unittest.TestCase):
             local.assert_not_called()
         self.assertEqual(self.request("POST","/api/voice",b"x",{"Content-Type":"audio/webm"})[0],401)
 
+    def test_spoken_response_auth(self):
+        payload={"text":"Hello"}
+        self.assertEqual(self.request("POST","/api/assistant/speech",payload,JSON_HEADERS)[0],401)
+        headers=self.login()
+        self.assertEqual(self.request("POST","/api/assistant/speech",payload,{"Cookie":headers["Cookie"],**JSON_HEADERS})[0],403)
+        with patch.object(self.app.local_assistant,"speak",return_value=b"RIFFfake") as local:
+            status,returned,body=self.request("POST","/api/assistant/speech",payload,headers)
+            self.assertEqual(status,200,body)
+            self.assertEqual(returned["Content-Type"],"audio/wav")
+            self.assertEqual(body,b"RIFFfake")
+            local.assert_called_once()
+
     def test_local_assistant_auth_and_response(self):
         payload={"question":"What is for dinner?", "context":"Dinner: soup"}
         self.assertEqual(self.request("POST","/api/assistant",payload,JSON_HEADERS)[0],401)

@@ -1,5 +1,9 @@
 """Read-only, local Ollama assistant. No tools or command execution."""
 import json
+import urllib.request
+import urllib.error
+from urllib.parse import urlsplit, urlunsplit
+from recipe_video import NoRedirect
 from recipe_video import local_post
 
 def answer(config, request):
@@ -33,3 +37,32 @@ def answer(config, request):
     except (KeyError,TypeError,ValueError):
         raise ValueError("The local model returned no answer. Check the model configuration.") from None
     return {"answer":output.strip()[:6000]}
+
+
+def speak(config, request):
+    """Fetch bounded WAV speech from the configured local Speaches service."""
+    text=request.get("text") if isinstance(request,dict) else None
+    if not isinstance(text,str) or not 1<=len(text.strip())<=600:
+        raise ValueError("Enter up to 600 characters to speak.")
+    options=config.get("assistant_ai",{})
+    url=options.get("tts_url")
+    if not url:
+        asr=urlsplit(config.get("recipe_ai",{}).get("asr_url",""))
+        if not asr.path.rstrip("/").endswith("/audio/transcriptions"):
+            raise ValueError("Configure the Speaches speech URL.")
+        url=urlunsplit((asr.scheme,asr.netloc,asr.path.rstrip("/").rsplit("/",1)[0]+"/speech","",""))
+    parts=urlsplit(url)
+    if parts.scheme not in ("http","https") or not parts.hostname or parts.username or parts.password:
+        raise ValueError("Invalid local speech endpoint.")
+    data=json.dumps({"input":text.strip(),"model":options.get("tts_model") or "speaches-ai/Kokoro-82M-v1.0-ONNX",
+                    "voice":options.get("tts_voice") or "af_heart","response_format":"wav"}).encode()
+    req=urllib.request.Request(url,data=data,headers={"Content-Type":"application/json"},method="POST")
+    opener=urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect())
+    try:
+        with opener.open(req,timeout=90) as response:
+            result=response.read(6*1024*1024+1)
+    except (urllib.error.URLError,OSError,ValueError):
+        raise ValueError("Local speech failed. Check the Speaches TTS model, voice and container logs.") from None
+    if len(result)>6*1024*1024 or not result.startswith(b"RIFF") or result[8:12]!=b"WAVE":
+        raise ValueError("Speaches did not return a usable WAV recording.")
+    return result

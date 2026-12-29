@@ -1,0 +1,10 @@
+# ONNX-only runtime. Install openwakeword==0.6.0 with --no-deps separately
+# (its Linux metadata requires TFLite even when using ONNX, and newer Pi Python
+# versions may have no TFLite wheel).
+numpy>=1.24,<3
+onnxruntime>=1.16,<2
+scipy>=1.10,<2
+scikit-learn>=1,<2
+requests>=2,<3
+tqdm>=4,<5
+sounddevice>=0.5,<1

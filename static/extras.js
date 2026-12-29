@@ -154,6 +154,7 @@ function openLocalAssistant(){
   $("voice-status").textContent="";$("voice-text").value="";$("assistant-answer").hidden=true;
   $("assistant-context").checked=false;$("voice-dialog").showModal();
   prepareVoiceDialog();
+  if(typeof wakeOwnedDialog!=="undefined")wakeOwnedDialog=false;
 }
 function assistantContext(){
   const today=dateKey(new Date()),parts=[];
@@ -164,35 +165,7 @@ function assistantContext(){
   if(cookingSession&&$("cooking-dialog").open)parts.push("Cooking "+cookingSession.title+". Step: "+(cookingSession.steps[cookingSession.index]||"Complete"));
   return parts.join("\n").slice(0,6000);
 }
-async function askLocalAssistant(){
-  const question=$("voice-text").value.trim();
-  if(!question){$("voice-status").textContent="Enter or record a question first.";return;}
-  const id=++assistantRequest;
-  $("assistant-ask").disabled=true;$("assistant-answer").hidden=true;$("voice-status").textContent="Asking local Ollama…";
-  try{
-    const data=await requestJSON("/api/assistant",{method:"POST",headers:writeHeaders(),body:JSON.stringify({question,context:$("assistant-context").checked?assistantContext():""})});
-    if(id!==assistantRequest||!$("voice-dialog").open)return;
-    $("assistant-answer").textContent=data.answer;$("assistant-answer").hidden=false;$("voice-status").textContent="Local AI response · verify important details.";
-  }catch(e){if(id===assistantRequest)$("voice-status").textContent=e.message;}
-  finally{if(id===assistantRequest)$("assistant-ask").disabled=false;}
-}
-function handleExtraCommand(text){
-  const cmd=text.toLowerCase().trim().replace(/[.!?]+$/,"");
-  if(["show radar","open radar","show the weather radar","show weather radar"].includes(cmd)){
-    $("voice-dialog").close();$("radar-open").click();return true;
-  }
-  if(["show astronomy","open astronomy","show the sky","sky tonight","show space","open space"].includes(cmd)){
-    $("voice-dialog").close();$("astronomy-open").click();return true;
-  }
-  if(["open converter","show converter","open unit converter"].includes(cmd)){
-    $("voice-dialog").close();$("converter-open").click();return true;
-  }
-  if(["next step","next cooking step","previous step","previous cooking step"].includes(cmd)){
-    if(!$("cooking-dialog").open){$("voice-status").textContent="Open guided cooking first.";return true;}
-    $("voice-dialog").close();moveCooking(cmd.startsWith("next")?1:-1);return true;
-  }
-  return false;
-}
+async function askLocalAssistant(){return sendAssistant();}
 function initExtras(){
   $("convert-kind").onchange=conversionUnits;conversionUnits();
   for(const id of ["convert-from","convert-to","convert-amount"])$(id).oninput=updateConverter;
@@ -204,6 +177,7 @@ function initExtras(){
   $("cooking-convert").onclick=()=>$("converter-open").click();$("cooking-timer").onclick=openCookingTimer;
   $("cooking-voice").hidden=!sessionInfo.authenticated;$("cooking-voice").onclick=openLocalAssistant;
   $("assistant-ask").onclick=askLocalAssistant;
+  $("voice-text").addEventListener("keydown",e=>{if(e.key==="Enter"&&!$("assistant-ask").disabled){e.preventDefault();sendAssistant();}});
   $("voice-dialog").addEventListener("close",()=>{assistantRequest++;$("assistant-ask").disabled=false;$("assistant-answer").hidden=true;$("assistant-answer").textContent="";});
 }
 

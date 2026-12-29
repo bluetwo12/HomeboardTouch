@@ -86,3 +86,9 @@ body.weather-off-calendar #seasonal-background,body:is(.weather-paused-frame,.we
 #seasonal-background[data-season="christmas"] i {top:clamp(76px,12cqh,132px)}
 #seasonal-preview[data-season="christmas"] i {top:8px}
 .seasonal-backdrop[data-season="winter"] i {top:var(--y);border-radius:1px;rotate:45deg;animation:season-twinkle 8s var(--delay) ease-in-out infinite alternate}
+
+#wake-settings {border:1px solid var(--hh-line);background:var(--hh-surface);border-radius:12px;padding:16px;margin:16px 0}
+#wake-settings h2 {margin-top:0}
+#wake-settings label:not(.check-line) {display:block;margin:10px 0}
+#wake-key {width:100%;min-height:44px;font:inherit;padding:10px;border:1px solid var(--hh-line);border-radius:8px;background:var(--hh-bg);color:var(--hh-ink)}
+#navigation #wake-indicator:not([hidden]) {border:1px solid var(--hh-line);font-size:13px;max-width:175px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

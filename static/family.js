@@ -233,7 +233,7 @@ function startKitchenTimer(seconds){
   enableTimerAudio();kitchenTimer={deadline:Date.now()+seconds*1000};timerRang=false;saveTimer();updateKitchenTimer();
 }
 let voiceRecorder=null,voiceStream=null,voiceStop=null,voiceMeterTimer=null,voiceAudioContext=null,voicePlaybackURL=null,voiceSession=0;
-const voiceControls=busy=>{ $("voice-run").disabled=busy; $("assistant-ask").disabled=busy; $("voice-device").disabled=busy; };
+const voiceControls=busy=>{ $("assistant-ask").disabled=busy; $("voice-device").disabled=busy; };
 function cleanupVoiceMeter(){
   clearInterval(voiceMeterTimer);voiceMeterTimer=null;
   const ctx=voiceAudioContext;voiceAudioContext=null;
@@ -302,6 +302,8 @@ async function recordVoice(){
   $("voice-status").textContent="Opening microphone…";
   let stream;
   try{
+    if(typeof pauseWakeForManual==="function")await pauseWakeForManual();
+    if(!current())return;
     stream=await navigator.mediaDevices.getUserMedia({audio:{...(selected?{deviceId:{exact:selected}}:{}),
       echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
     if(!current()){stream.getTracks().forEach(t=>t.stop());return;}
@@ -351,20 +353,7 @@ function parseKitchenDuration(text){
   let seconds=0;for(const m of text.toLowerCase().matchAll(/(\d+|one|two|three|four|five|six|seven|eight|nine|ten|fifteen|twenty|thirty|forty|sixty)\s*(hours?|minutes?|seconds?)/g)) seconds+=(Number(m[1])||words[m[1]])*(m[2].startsWith("hour")?3600:m[2].startsWith("minute")?60:1);
   return seconds;
 }
-function reviewVoice(){
-  const text=$("voice-text").value.trim().replace(/^hey homeboard[, ]*/i,"");
-  if(handleExtraCommand(text))return;
-  if(/^(?:set|start|create)\s+(?:a\s+)?(?:\w+\s+)?timer\b/i.test(text)||/^timer\b/i.test(text)){
-    const seconds=parseKitchenDuration(text);
-    if(!seconds||seconds>86400){$("voice-status").textContent="Say a duration such as five minutes.";return;}
-    $("voice-dialog").close();$("timer-minutes").value=Math.floor(seconds/60);$("timer-seconds").value=seconds%60;$("timer-dialog").showModal();return;
-  }
-  let m=text.match(/^add\s+(.+?)\s+to\s+(?:the\s+|my\s+)?(?:grocery(?: list)?|groceries|shopping list)[.!]?$/i);
-  if(m){$("voice-dialog").close();openFamilyEditor("grocery",null,m[1]);return;}
-  m=text.match(/^(?:add|create)\s+(?:a\s+)?(?:task|chore|reminder)\s*[:,-]?\s*(.+)$/i);
-  if(m){$("voice-dialog").close();openFamilyEditor(/\bchore\b/i.test(text)?"chore":/\breminder\b/i.test(text)?"reminder":"todo",null,m[1]);return;}
-  $("voice-status").textContent="Try a timer, adding groceries or tasks, show radar, show space, or next cooking step. For questions use Ask AI.";
-}
+function reviewVoice(){return sendAssistant();}
 function initFamily(){
   $("quick-add").hidden=!sessionInfo.authenticated;$("voice-open").hidden=!sessionInfo.authenticated;
   document.querySelector('[data-view="family"]').hidden=!sessionInfo.authenticated;
@@ -391,7 +380,7 @@ function initFamily(){
   $("voice-open").onclick=openLocalAssistant;
   $("voice-close").onclick=()=>$("voice-dialog").close();
   $("voice-dialog").addEventListener("close",cancelVoice);
-  $("voice-device").onchange=()=>{try{localStorage.setItem("homeboard-voice-device",$("voice-device").value);}catch{}};$("voice-record").onclick=recordVoice;$("voice-run").onclick=reviewVoice;
+  $("voice-device").onchange=()=>{try{localStorage.setItem("homeboard-voice-device",$("voice-device").value);}catch{}};$("voice-record").onclick=recordVoice;
   updateKitchenTimer();setInterval(updateKitchenTimer,500);
   loadFamily();setInterval(()=>{if(!document.hidden&&!$("family-editor").open)loadFamily();},30000);
 }
