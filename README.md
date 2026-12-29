@@ -1,4 +1,14 @@
-# Homeboard
+# HomeBoardTouch
+
+A self-hosted touchscreen-first family hub built on the original Homeboard project.
+
+> **Looking for the current HomeBoardTouch application?** See the [development branch README](https://github.com/bluetwo12/HomeboardTouch/blob/development/README.md) for the full feature list, setup instructions and project status.
+
+The development version includes Docker/Unraid support, two-account Google Calendar integration, a private recipe library and guided cooking, meal planning, shared groceries and Walmart cart handoff, family chores and rewards, timers, weather radar, animated weather and seasonal backgrounds, and optional local AI/voice assistance.
+
+The `main` branch retains the original Homeboard application. The expanded software is on `development` and has not been merged into the stable branch. The original setup instructions follow below.
+
+## Original Homeboard documentation
 
 A self-hosted DAKboard-style wall display: a 4-week calendar with daily forecasts, a clock, Fitbit steps, current weather, sunrise and moon phase, Spotify now-playing controls, and package deliveries found in your Gmail. It's built for a Raspberry Pi Zero 2 W driving a monitor, and it also works in any browser on your network.
 
