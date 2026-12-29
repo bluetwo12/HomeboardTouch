@@ -7,6 +7,7 @@
     "theme": "charcoal",
     "accent": "default",
     "seasonal_theme": "off",
+    "seasonal_decorations": true,
     "background_mode": "plain",
     "clock_24h": true,
     "calendar_return_minutes": 3,
@@ -50,7 +51,7 @@
   "recipe_import": { "youtube_api_key": "" },
   "walmart_search": { "searxng_url": "" },
   "recipe_ai": { "ollama_url": "", "model": "", "asr_url": "" },
-  "assistant_ai": { "model": "" },
+  "assistant_ai": { "model": "", "asr_model": "whisper-1", "asr_language": "en" },
 
   "weather": {
     "lat": 40.7128,

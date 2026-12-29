@@ -46,6 +46,7 @@ from family import FamilyStore
 import walmart_search
 import local_assistant
 import astronomy_data
+from voice_audio import normalize_voice, FORMATS, MAX_BYTES
 from recipe_video import local_post
 import uuid
 
@@ -996,23 +997,41 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError("Configure the local Speaches transcription URL first.")
                 length=int(self.headers.get("Content-Length",0))
                 kind=self.headers.get_content_type()
-                formats={"audio/webm":"webm","audio/ogg":"ogg","audio/mp4":"m4a","audio/wav":"wav"}
-                if kind not in formats or not 0<length<=2*1024*1024:
+                if kind not in FORMATS or not 0<length<=MAX_BYTES:
                     raise ValueError("Record a short audio clip (up to 2 MiB).")
                 if not _voice_slot.acquire(blocking=False):
                     return self.send(429,{"error":"Voice transcription is busy. Try again."})
                 try:
                     self.connection.settimeout(15)
                     audio=self.rfile.read(length)
+                    if len(audio)!=length:
+                        raise ValueError("Incomplete microphone recording.")
+                    audio,diagnostics=normalize_voice(audio,kind)
+                    options=CONFIG.get("assistant_ai",{})
+                    model=options.get("asr_model") or "whisper-1"
+                    language=options.get("asr_language","en")
                     boundary=uuid.uuid4().hex
-                    extension=formats[kind]
-                    body=(f'--{boundary}\r\nContent-Disposition: form-data; name="model"\r\n\r\nwhisper-1\r\n'
-                          f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="voice.{extension}"\r\n'
-                          f'Content-Type: {kind}\r\n\r\n').encode()+audio+f'\r\n--{boundary}--\r\n'.encode()
+                    fields={"model":model,"temperature":"0"}
+                    if language:
+                        fields["language"]=language
+                    for value in fields.values():
+                        if not isinstance(value,str) or len(value)>200 or any(c in value for c in "\r\n"):
+                            raise ValueError("Invalid local speech model or language configuration.")
+                    body="".join(f'--{boundary}\r\nContent-Disposition: form-data; name="{key}"\r\n\r\n{value}\r\n' for key,value in fields.items()).encode()
+                    body+=(f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="voice.wav"\r\n'
+                           'Content-Type: audio/wav\r\n\r\n').encode()+audio+f'\r\n--{boundary}--\r\n'.encode()
                     result=local_post(asr,body,"multipart/form-data; boundary="+boundary,timeout=90)
                     if not isinstance(result,dict) or not isinstance(result.get("text"),str):
                         raise ValueError("No readable speech was returned.")
-                    return self.send(200,{"text":result["text"][:1000]})
+                    text=result["text"].strip()[:1000]
+                    # Preserve legitimate speech, but flag a common symptom of Whisper
+                    # guessing on noise rather than declaring success without review.
+                    warning=""
+                    if not text:
+                        warning="No speech recognized. Listen to your recording and check microphone volume."
+                    elif re.fullmatch(r"(?:thank you|thanks|thank you very much|thanks for watching|thank you for watching)[.!? ]*",text,re.I):
+                        warning="If you did not say this, listen to the recording and check the microphone input; Whisper can guess on unclear audio."
+                    return self.send(200,{"text":text,"diagnostics":diagnostics,"warning":warning})
                 finally:
                     _voice_slot.release()
             if path.startswith("/api/google/"):

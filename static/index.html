@@ -19,7 +19,7 @@
 <link rel="stylesheet" href="extras.css">
 </head>
 <body>
-<div id="bg"><div id="weather-background" class="weather-backdrop" aria-hidden="true" hidden></div></div>
+<div id="bg"><div id="weather-background" class="weather-backdrop" aria-hidden="true" hidden></div><div id="seasonal-background" class="seasonal-backdrop" aria-hidden="true" hidden></div></div>
 <nav id="navigation" aria-label="Main navigation">
   <span class="nav-brand"><span aria-hidden="true" class="nav-mark" id="seasonal-mark">⌂</span> Homeboard</span>
   <div class="nav-links">
@@ -84,7 +84,7 @@
     <div id="astro" class="card">
       <div><div class="label"><i class="wi wi-sunrise"></i> Sunrise</div><div id="sunrise">--</div></div>
       <div><div class="label"><i class="fa-solid fa-moon"></i> Moon</div><div id="moon">--</div></div>
-      <button class="secondary" type="button" id="astronomy-open">Sky</button>
+      <button class="secondary" type="button" id="astronomy-open">Space</button>
     </div>
 
     <div id="packages" class="card" hidden>
@@ -204,10 +204,11 @@
           <label class="check-line"><input type="checkbox" id="setting-weather-day-night" checked> Follow daylight (light style stays light)</label>
         </div>
         <div class="appearance-preview" id="appearance-preview">
-          <div id="weather-preview" class="weather-backdrop" aria-hidden="true" hidden></div>
+          <div id="weather-preview" class="weather-backdrop" aria-hidden="true" hidden></div><div id="seasonal-preview" class="seasonal-backdrop" aria-hidden="true" hidden></div>
           <div class="appearance-preview-board"><span>Monday</span><strong>28</strong><span class="appearance-preview-event">Dinner</span></div>
           <div class="appearance-preview-side"><strong>14:16</strong><span>Calendar preview</span></div>
         </div>
+        <label class="check-line"><input type="checkbox" id="setting-seasonal-decorations" checked> Seasonal background decorations</label>
         <label for="setting-dim">Background dimming <span id="setting-dim-label"></span></label>
         <input type="range" id="setting-dim" min="0" max="0.9" step="0.05">
       </fieldset>
@@ -435,7 +436,10 @@
 </dialog>
 <dialog id="voice-dialog" class="family-dialog"><h2>Local assistant</h2>
   <p>Type or record a question or command. Your configured local Ollama and Speaches services handle AI requests.</p>
+  <label>Microphone<select id="voice-device"><option value="">System default microphone</option></select></label>
+  <div class="voice-meter-line"><meter id="voice-meter" min="0" max="100" value="0" aria-label="Microphone signal level"></meter><span id="voice-level">Not recording</span></div>
   <button type="button" class="primary" id="voice-record">Start listening</button>
+  <div id="voice-playback" hidden><label for="voice-audio">Listen to your recording</label><audio id="voice-audio" controls preload="metadata"></audio><a id="voice-download" download="microphone-test.webm">Download recording</a><p id="voice-diagnostics"></p></div>
   <label>Question or command<input id="voice-text" maxlength="1500" placeholder="What is on today’s calendar?"></label>
   <label class="check-line"><input type="checkbox" id="assistant-context"> Include today's loaded events, weather, meals and active cooking step in AI request</label>
   <p id="voice-status" role="status"></p><div id="assistant-answer" aria-live="polite" hidden></div>
@@ -450,7 +454,7 @@
   <form method="dialog"><button class="secondary">Close</button></form>
 </dialog>
 <dialog id="astronomy-dialog" class="family-dialog" aria-labelledby="astronomy-title">
-  <h2 id="astronomy-title">Sky tonight</h2><div id="astronomy-details"></div>
+  <h2 id="astronomy-title">Space · Night sky</h2><div id="astronomy-details"></div>
   <form method="dialog"><button class="secondary">Close</button></form>
 </dialog>
 <dialog id="cooking-dialog" class="family-dialog" aria-labelledby="cooking-title">

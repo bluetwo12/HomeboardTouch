@@ -38,6 +38,12 @@ class ExtrasTests(unittest.TestCase):
         p=preferences({})
         self.assertEqual(p["seasonal_theme"],"off")
         p["seasonal_theme"]="christmas"
+        self.assertTrue(p["seasonal_decorations"])
+        p["seasonal_decorations"]=False
+        self.assertFalse(update_preferences({},p)["display"]["seasonal_decorations"])
+        p["seasonal_decorations"]="false"
+        with self.assertRaises(ValueError):update_preferences({},p)
+        del p["seasonal_decorations"]
         self.assertEqual(update_preferences({},p)["display"]["seasonal_theme"],"christmas")
         p["seasonal_theme"]="invalid"
         with self.assertRaises(ValueError):update_preferences({},p)

@@ -1,5 +1,8 @@
 import importlib.util
 import io
+import math
+import struct
+import wave
 import json
 import os
 import tempfile
@@ -363,13 +366,34 @@ class HouseholdHTTP(unittest.TestCase):
         self.assertEqual(json.loads(self.request("GET","/api/family",headers=second)[2])["tasks"][0]["title"],"Buy bulbs")
         self.assertEqual(self.request("POST","/api/family",payload,{"Cookie":headers["Cookie"],**JSON_HEADERS})[0],403)
         self.app.CONFIG["recipe_ai"]["asr_url"]="http://127.0.0.1:8000/v1/audio/transcriptions"
-        audio_headers={**headers,"Content-Type":"audio/webm"}
+        audio_headers={**headers,"Content-Type":"audio/wav"}
+        buffer=io.BytesIO()
+        with wave.open(buffer,"wb") as audio:
+            audio.setnchannels(1);audio.setsampwidth(2);audio.setframerate(16000)
+            audio.writeframes(b"".join(struct.pack("<h",round(2000*math.sin(i*.1))) for i in range(16000)))
         with patch.object(self.app,"local_post",return_value={"text":"set a timer for five minutes"}) as local:
-            status,_,body=self.request("POST","/api/voice",b"mock audio",audio_headers)
+            status,_,body=self.request("POST","/api/voice",buffer.getvalue(),audio_headers)
             self.assertEqual(status,200,body)
-            self.assertEqual(json.loads(body)["text"],"set a timer for five minutes")
-            self.assertIn(b"mock audio",local.call_args.args[1])
-            self.assertIn(b"whisper-1",local.call_args.args[1])
+            result=json.loads(body)
+            self.assertEqual(result["text"],"set a timer for five minutes")
+            self.assertGreater(result["diagnostics"]["peak_dbfs"],-40)
+            multipart=local.call_args.args[1]
+            self.assertIn(b'filename="voice.wav"',multipart)
+            self.assertIn(b"RIFF",multipart)
+            self.assertIn(b"whisper-1",multipart)
+            self.assertIn(b'name="language"\r\n\r\nen',multipart)
+        with patch.object(self.app,"local_post",return_value={"text":"Thank you."}):
+            status,_,body=self.request("POST","/api/voice",buffer.getvalue(),audio_headers)
+            self.assertEqual(status,200,body)
+            self.assertIn("Whisper",json.loads(body)["warning"])
+        silent=io.BytesIO()
+        with wave.open(silent,"wb") as audio:
+            audio.setnchannels(1);audio.setsampwidth(2);audio.setframerate(16000);audio.writeframes(bytes(32000))
+        with patch.object(self.app,"local_post") as local:
+            status,_,body=self.request("POST","/api/voice",silent.getvalue(),audio_headers)
+            self.assertEqual(status,400,body)
+            self.assertIn(b"nearly silent",body)
+            local.assert_not_called()
         self.assertEqual(self.request("POST","/api/voice",b"x",{"Content-Type":"audio/webm"})[0],401)
 
     def test_local_assistant_auth_and_response(self):

@@ -47,7 +47,7 @@ async function initHousehold() {
   $("photo-upload-form").addEventListener("submit", uploadPhotos);
   $("add-rule").addEventListener("click", () => addRule({emoji:"",keywords:[]}));
   $("setting-dim").addEventListener("input", showDim);
-  ["setting-theme","setting-accent","setting-background-mode","setting-background","setting-weather-palette","setting-weather-intensity","setting-weather-speed","setting-weather-day-night","setting-frame-mode"].forEach(id =>
+  ["setting-theme","setting-accent","setting-background-mode","setting-background","setting-weather-palette","setting-weather-intensity","setting-weather-speed","setting-weather-day-night","setting-frame-mode","setting-seasonal","setting-seasonal-decorations"].forEach(id =>
     $(id).addEventListener("change", previewAppearance));
   $("upload-background").addEventListener("click", uploadBackground);
   $("settings-form").addEventListener("submit", saveSettings);
@@ -163,6 +163,8 @@ function previewAppearance() {
     ? `linear-gradient(rgba(0,0,0,${$("setting-dim").value}),rgba(0,0,0,${$("setting-dim").value})),url("${$("setting-background").value}")` : "";
   preview.dataset.weather = String(weatherMode);
   preview.dataset.weatherPalette = weatherFormOptions().palette;
+  preview.dataset.season = seasonalTheme(new Date(),$("setting-seasonal").value);
+  setSeasonalBackdrop($("seasonal-preview"),preview.dataset.season,$("setting-seasonal-decorations").checked);
   setWeatherBackdrop($("weather-preview"),weatherMode,weatherFormOptions(),wx?.current,Number($("setting-dim").value));
   $("weather-background-settings").hidden = !weatherMode && !weatherFrame;
   $("setting-photo-label").hidden = weatherFrame;
@@ -238,6 +240,7 @@ async function loadSettings(version) {
     $("background-upload-status").textContent = "";
     $("setting-clock").checked = data.clock_24h;
     $("setting-seasonal").value = data.seasonal_theme||"off";
+    $("setting-seasonal-decorations").checked = data.seasonal_decorations!==false;
     $("setting-weather-animation").checked = data.animate_weather !== false;
     $("setting-dim").value = data.background_dim;
     const weather = weatherBackgroundOptions(data.weather_background);
@@ -269,6 +272,7 @@ async function saveSettings(event) {
       background_mode:$("setting-background-mode").value,background:$("setting-background").value},
     clock_24h:$("setting-clock").checked,
     seasonal_theme:$("setting-seasonal").value,
+    seasonal_decorations:$("setting-seasonal-decorations").checked,
     animate_weather:$("setting-weather-animation").checked,
     background_dim:Number($("setting-dim").value),
     weather_background:weatherFormOptions(),

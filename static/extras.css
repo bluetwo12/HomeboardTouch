@@ -1,11 +1,11 @@
 /* Seasonal accents never replace the chosen light/dark palette or weather background. */
-html[data-season="spring"] { --hh-accent:#89c59b; --accent-ink:#163925; }
-html[data-season="summer"] { --hh-accent:#f1cf70; --accent-ink:#45350a; }
-html[data-season="autumn"] { --hh-accent:#e5ad76; --accent-ink:#45270e; }
-html[data-season="winter"] { --hh-accent:#a9d4f5; --accent-ink:#133656; }
-html[data-season="halloween"] { --hh-accent:#f0a35e; --accent-ink:#44220c; }
-html[data-season="christmas"] { --hh-accent:#a6d9af; --accent-ink:#183b26; }
-html[data-season="newyear"] { --hh-accent:#e7d29b; --accent-ink:#3d3011; }
+:is(html,#appearance-preview)[data-season="spring"] { --hh-accent:#89c59b; --accent-ink:#163925; }
+:is(html,#appearance-preview)[data-season="summer"] { --hh-accent:#f1cf70; --accent-ink:#45350a; }
+:is(html,#appearance-preview)[data-season="autumn"] { --hh-accent:#e5ad76; --accent-ink:#45270e; }
+:is(html,#appearance-preview)[data-season="winter"] { --hh-accent:#a9d4f5; --accent-ink:#133656; }
+:is(html,#appearance-preview)[data-season="halloween"] { --hh-accent:#f0a35e; --accent-ink:#44220c; }
+:is(html,#appearance-preview)[data-season="christmas"] { --hh-accent:#a6d9af; --accent-ink:#183b26; }
+:is(html,#appearance-preview)[data-season="newyear"] { --hh-accent:#e7d29b; --accent-ink:#3d3011; }
 html[data-season]:not([data-season="off"]) { --today:var(--hh-accent); --ring:var(--hh-accent); }
 html[data-season]:not([data-season="off"]) #navigation { border-bottom:2px solid var(--hh-accent); }
 html[data-season="christmas"] #navigation { border-image:repeating-linear-gradient(110deg,#c85f5f 0 14px,#e4efdf 14px 28px,#5c8767 28px 42px) 1; }
@@ -36,3 +36,53 @@ html[data-season="halloween"] #navigation { border-image:repeating-linear-gradie
 .reward-balance strong { font-size:24px; }
 #family-rewards .family-row { flex-wrap:wrap; }
 #family-rewards select { min-height:44px;color:var(--hh-ink);background:var(--hh-bg);border:1px solid var(--hh-line);border-radius:8px;padding:8px; }
+
+/* Light-touch seasonal decorations. No assets, canvas, timers, or pointer input. */
+.seasonal-backdrop {
+  position:absolute;inset:0;overflow:hidden;pointer-events:none;isolation:isolate;
+  container-type:size;--particle-opacity:.2;--particle-color:#d794a5;
+}
+.seasonal-backdrop[hidden] {display:none}
+#appearance-preview > .seasonal-backdrop {position:absolute;inset:0;z-index:0}
+.seasonal-backdrop i {
+  position:absolute;left:var(--x);top:-25px;width:calc(22px * var(--scale));height:calc(15px * var(--scale));
+  background:var(--particle-color);border-radius:70% 30% 70% 30%;opacity:var(--particle-opacity);
+  animation:season-drift var(--duration) var(--delay) linear infinite;
+}
+@keyframes season-drift {from{transform:translate3d(0,-8cqh,0) rotate(-25deg)} to{transform:translate3d(var(--sway),110cqh,0) rotate(180deg)}}
+@keyframes season-twinkle {from{opacity:.08;transform:scale(.8)}to{opacity:var(--particle-opacity);transform:scale(1.1)}}
+.seasonal-backdrop[data-season="spring"] i {border-radius:70% 25% 65% 45%;--particle-opacity:.24}
+.seasonal-backdrop[data-season="spring"] i:nth-child(3n) {--particle-color:#8cbd9e}
+.seasonal-backdrop[data-season="summer"] {background:radial-gradient(ellipse at 4% 0%,#f5b84626,transparent 36%),radial-gradient(ellipse at 96% 5%,#f7d6691b,transparent 24%)}
+.seasonal-backdrop[data-season="summer"] i {top:var(--y);border-radius:50%;width:calc(12px * var(--scale));height:calc(12px * var(--scale));--particle-color:#e3ae3f;--particle-opacity:.23;animation:season-twinkle 6s var(--delay) ease-in-out infinite alternate}
+.seasonal-backdrop[data-season="autumn"] i {--particle-color:#bd6729;--particle-opacity:.27;border-radius:80% 0 80% 0}
+.seasonal-backdrop[data-season="autumn"] i:nth-child(3n) {--particle-color:#d3a13d}
+.seasonal-backdrop[data-season="autumn"] i:nth-child(3n+1) {--particle-color:#a54f32}
+.seasonal-backdrop[data-season="winter"] {background:radial-gradient(ellipse at 0% 0%,#95c4df30,transparent 30%),radial-gradient(ellipse at 100% 100%,#a2c9e02b,transparent 28%)}
+.seasonal-backdrop[data-season="winter"] i {width:calc(7px * var(--scale));height:calc(7px * var(--scale));border-radius:50%;--particle-color:#87acc7;--particle-opacity:.24}
+.seasonal-backdrop[data-season="halloween"] i {width:calc(24px * var(--scale));height:calc(17px * var(--scale));border-radius:42%;background:repeating-linear-gradient(90deg,#d87926 0 5px,#f19b43 5px 8px);--particle-opacity:.26}
+.seasonal-backdrop[data-season="halloween"] i:nth-child(2n)::before {content:"";position:absolute;width:3px;height:5px;top:-4px;left:48%;background:#557d47;border-radius:2px}
+.seasonal-backdrop[data-season="halloween"] i:nth-child(2n+1) {background:#63527e;clip-path:polygon(0 0,20% 24%,37% 0,46% 42%,50% 23%,54% 42%,63% 0,80% 24%,100% 0,91% 80%,73% 50%,50% 100%,27% 50%,9% 80%);border-radius:0}
+.seasonal-backdrop[data-season="christmas"] {background:radial-gradient(ellipse at 0% 0%,#53816530,transparent 30%),radial-gradient(ellipse at 100% 0%,#53816530,transparent 30%)}
+.seasonal-backdrop[data-season="christmas"] i {top:2%;width:calc(13px * var(--scale));height:calc(20px * var(--scale));border-radius:55% 55% 48% 48%;background:#d94b49;--particle-opacity:.38;animation:season-twinkle 5s var(--delay) ease-in-out infinite alternate}
+.seasonal-backdrop[data-season="christmas"] i:nth-child(3n) {background:#d6a22d}
+.seasonal-backdrop[data-season="christmas"] i:nth-child(3n+1) {background:#4e9467}
+.seasonal-backdrop[data-season="christmas"] i::before {content:"";position:absolute;inset:-3px 25% auto;height:4px;background:#54705b;border-radius:2px}
+.seasonal-backdrop[data-season="newyear"] i {width:calc(7px * var(--scale));height:calc(13px * var(--scale));border-radius:2px;--particle-color:#c79b36;--particle-opacity:.28}
+.seasonal-backdrop[data-season="newyear"] i:nth-child(3n) {--particle-color:#8192ac}
+.seasonal-backdrop[data-season="newyear"] i:nth-child(3n+1) {--particle-color:#a686bd}
+body.weather-off-calendar #seasonal-background,body:is(.weather-paused-frame,.weather-paused-sleep) #seasonal-background {display:none}
+@media(prefers-reduced-motion:reduce) {
+  .seasonal-backdrop i {animation:none!important;top:var(--y)}
+  .seasonal-backdrop[data-season="christmas"] i {top:2%}
+}
+.voice-meter-line {display:flex;gap:12px;align-items:center;margin:12px 0;flex-wrap:wrap}
+#voice-meter {width: min(100%,210px);height:16px;accent-color:var(--hh-accent)}
+#voice-level,#voice-diagnostics {font-size:13px;color:var(--hh-muted)}
+#voice-audio {width:100%;margin:5px 0}
+
+#voice-download {display:inline-block;color:var(--hh-ink);padding:8px 0;font-size:14px}
+/* Keep the holiday bulbs below navigation chrome, with a tighter preview placement. */
+#seasonal-background[data-season="christmas"] i {top:clamp(76px,12cqh,132px)}
+#seasonal-preview[data-season="christmas"] i {top:8px}
+.seasonal-backdrop[data-season="winter"] i {top:var(--y);border-radius:1px;rotate:45deg;animation:season-twinkle 8s var(--delay) ease-in-out infinite alternate}

@@ -34,6 +34,7 @@ function seasonalTheme(date,mode){
 function applySeasonalTheme(date){
   const theme=seasonalTheme(date,cfg.seasonal_theme);
   document.documentElement.dataset.season=theme;
+  setSeasonalBackdrop($("seasonal-background"),theme,cfg.seasonal_decorations!==false);
   $("seasonal-mark").textContent=({spring:"🌷",summer:"☀",autumn:"🍁",winter:"❄",halloween:"🎃",christmas:"🎄",newyear:"✨"})[theme]||"⌂";
 }
 const SYNODIC_MONTH=29.530588853, NEW_MOON_EPOCH=Date.UTC(2000,0,6,18,14);
@@ -152,6 +153,7 @@ function openLocalAssistant(){
   if(!sessionInfo.authenticated)return;
   $("voice-status").textContent="";$("voice-text").value="";$("assistant-answer").hidden=true;
   $("assistant-context").checked=false;$("voice-dialog").showModal();
+  prepareVoiceDialog();
 }
 function assistantContext(){
   const today=dateKey(new Date()),parts=[];
@@ -179,7 +181,7 @@ function handleExtraCommand(text){
   if(["show radar","open radar","show the weather radar","show weather radar"].includes(cmd)){
     $("voice-dialog").close();$("radar-open").click();return true;
   }
-  if(["show astronomy","open astronomy","show the sky","sky tonight"].includes(cmd)){
+  if(["show astronomy","open astronomy","show the sky","sky tonight","show space","open space"].includes(cmd)){
     $("voice-dialog").close();$("astronomy-open").click();return true;
   }
   if(["open converter","show converter","open unit converter"].includes(cmd)){
@@ -203,4 +205,25 @@ function initExtras(){
   $("cooking-voice").hidden=!sessionInfo.authenticated;$("cooking-voice").onclick=openLocalAssistant;
   $("assistant-ask").onclick=askLocalAssistant;
   $("voice-dialog").addEventListener("close",()=>{assistantRequest++;$("assistant-ask").disabled=false;$("assistant-answer").hidden=true;$("assistant-answer").textContent="";});
+}
+
+// One independent decoration layer, shared by the real dashboard and settings preview.
+const SEASON_PARTICLES=Object.freeze({spring:10,summer:6,autumn:10,winter:10,halloween:8,christmas:12,newyear:12});
+function setSeasonalBackdrop(target,theme,enabled){
+  const count=enabled&&Object.hasOwn(SEASON_PARTICLES,theme)?SEASON_PARTICLES[theme]:0;
+  target.hidden=!count;
+  if(!count)return;
+  if(target.dataset.season===theme&&target.childElementCount===count)return;
+  target.dataset.season=theme;
+  target.replaceChildren();
+  for(let i=0;i<count;i++){
+    const particle=document.createElement("i");
+    particle.style.setProperty("--x",((i*37+5)%98)+"%");
+    particle.style.setProperty("--y",((i*47+8)%92)+"%");
+    particle.style.setProperty("--delay",(-((i*79)%210)/10)+"s");
+    particle.style.setProperty("--duration",(16+(i*17)%17)+"s");
+    particle.style.setProperty("--scale",String(.65+(i%4)*.22));
+    particle.style.setProperty("--sway",((i%2?1:-1)*(24+i%4*8))+"px");
+    target.append(particle);
+  }
 }

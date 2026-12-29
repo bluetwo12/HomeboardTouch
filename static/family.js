@@ -1,6 +1,6 @@
 // Family tools use the same household sign-in, not separate private accounts.
 let familyData = null, familyEditing = null, familyFilter = "", familyBusy = false, layoutDraft=null, familyRequest=0;
-const widgetNames = {clock:"Clock and date",now:"Current weather",astro:"Sunrise and moon",steps:"Steps",packages:"Deliveries",spotify:"Spotify","family-summary":"Family summary","timer-widget":"Kitchen timer"};
+const widgetNames = {clock:"Clock and date",now:"Current weather",astro:"Sunrise, moon & space",steps:"Steps",packages:"Deliveries",spotify:"Spotify","family-summary":"Family summary","timer-widget":"Kitchen timer"};
 const familyPost = data => requestJSON("/api/family",{method:"POST",headers:writeHeaders(),body:JSON.stringify(data)});
 function familyCalendarMatch(event) {
   if (!familyFilter) return true;
@@ -232,32 +232,119 @@ function startKitchenTimer(seconds){
   if(kitchenTimer?.deadline>Date.now()&&!confirm("Replace the running kitchen timer?"))throw new Error("Existing timer kept.");
   enableTimerAudio();kitchenTimer={deadline:Date.now()+seconds*1000};timerRang=false;saveTimer();updateKitchenTimer();
 }
-let voiceRecorder=null,voiceStream=null,voiceStop=null;
-function stopVoice(){clearTimeout(voiceStop);if(voiceRecorder?.state==="recording")voiceRecorder.stop();else voiceStream?.getTracks().forEach(t=>t.stop());}
+let voiceRecorder=null,voiceStream=null,voiceStop=null,voiceMeterTimer=null,voiceAudioContext=null,voicePlaybackURL=null,voiceSession=0;
+const voiceControls=busy=>{ $("voice-run").disabled=busy; $("assistant-ask").disabled=busy; $("voice-device").disabled=busy; };
+function cleanupVoiceMeter(){
+  clearInterval(voiceMeterTimer);voiceMeterTimer=null;
+  const ctx=voiceAudioContext;voiceAudioContext=null;
+  if(ctx&&ctx.state!=="closed")ctx.close().catch(()=>{});
+  $("voice-meter").value=0;
+}
+function stopVoice(){
+  clearTimeout(voiceStop);
+  if(voiceRecorder?.state==="recording")voiceRecorder.stop();
+  else voiceStream?.getTracks().forEach(t=>t.stop());
+  cleanupVoiceMeter();
+}
+function clearVoicePlayback(){
+  const audio=$("voice-audio");audio.pause();audio.removeAttribute("src");audio.load();
+  if(voicePlaybackURL)URL.revokeObjectURL(voicePlaybackURL);
+  voicePlaybackURL=null;$("voice-download").removeAttribute("href");$("voice-playback").hidden=true;$("voice-diagnostics").textContent="";
+}
+function cancelVoice(){
+  ++voiceSession;stopVoice();voiceStream?.getTracks().forEach(t=>t.stop());voiceRecorder=null;voiceStream=null;
+  clearVoicePlayback();$("voice-record").disabled=false;$("voice-record").textContent="Start listening";
+  $("voice-level").textContent="Not recording";voiceControls(false);
+}
+async function listVoiceDevices(){
+  if(!navigator.mediaDevices?.enumerateDevices)return;
+  const select=$("voice-device"),session=voiceSession;
+  let preferred=select.value;
+  try{if(!preferred)preferred=localStorage.getItem("homeboard-voice-device")||"";}catch{}
+  try{
+    const devices=await navigator.mediaDevices.enumerateDevices();
+    if(session!==voiceSession||!$("voice-dialog").open)return;
+    select.replaceChildren(new Option("System default microphone",""));
+    for(const [i,d] of devices.filter(d=>d.kind==="audioinput"&&d.deviceId&&d.deviceId!=="default").entries())
+      select.add(new Option(d.label||"Microphone "+(i+1),d.deviceId));
+    select.value=[...select.options].some(o=>o.value===preferred)?preferred:"";
+  }catch{}
+}
+function prepareVoiceDialog(){
+  $("voice-level").textContent="Not recording";clearVoicePlayback();listVoiceDevices();
+}
+function startVoiceMeter(stream,session){
+  try{
+    const Audio=window.AudioContext||window.webkitAudioContext;
+    if(!Audio)return;
+    const ctx=new Audio();voiceAudioContext=ctx;
+    const analyser=ctx.createAnalyser();analyser.fftSize=1024;
+    ctx.createMediaStreamSource(stream).connect(analyser);ctx.resume().catch(()=>{});
+    const samples=new Float32Array(analyser.fftSize);
+    voiceMeterTimer=setInterval(()=>{
+      if(session!==voiceSession||!$("voice-dialog").open)return;
+      analyser.getFloatTimeDomainData(samples);
+      const rms=Math.sqrt(samples.reduce((sum,v)=>sum+v*v,0)/samples.length);
+      const db=Math.max(-90,20*Math.log10(Math.max(rms,1e-6)));
+      $("voice-meter").value=Math.max(0,Math.min(100,(db+60)/60*100));
+      $("voice-level").textContent=(ctx.state==="running"?Math.round(db)+" dBFS":"Meter unavailable")+" · "+(stream.getAudioTracks()[0]?.label||"Microphone");
+    },120);
+  }catch{ $("voice-level").textContent="Live level unavailable; use recording playback."; }
+}
 async function recordVoice(){
   if(voiceRecorder?.state==="recording"){stopVoice();return;}
+  if($("assistant-ask").disabled)return;
   if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){$("voice-status").textContent="Microphone access needs HTTPS or localhost and a supported browser.";return;}
-  $("voice-record").disabled=true;
+  const session=++voiceSession,selected=$("voice-device").value;
+  const current=()=>session===voiceSession&&$("voice-dialog").open;
+  $("voice-record").disabled=true;voiceControls(true);clearVoicePlayback();
+  $("voice-text").value="";$("assistant-answer").hidden=true;
+  $("voice-status").textContent="Opening microphone…";
+  let stream;
   try{
-    voiceStream=await navigator.mediaDevices.getUserMedia({audio:true});
-    if(!$("voice-dialog").open){voiceStream.getTracks().forEach(t=>t.stop());return;}
-    const recorder=new MediaRecorder(voiceStream),chunks=[];voiceRecorder=recorder;
+    stream=await navigator.mediaDevices.getUserMedia({audio:{...(selected?{deviceId:{exact:selected}}:{}),
+      echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+    if(!current()){stream.getTracks().forEach(t=>t.stop());return;}
+    voiceStream=stream;listVoiceDevices();
+    const preferred=["audio/webm;codecs=opus","audio/ogg;codecs=opus","audio/mp4"].find(type=>MediaRecorder.isTypeSupported?.(type));
+    const recorder=preferred?new MediaRecorder(stream,{mimeType:preferred}):new MediaRecorder(stream);
+    const chunks=[];voiceRecorder=recorder;
     recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};
-    recorder.onstop=async()=>{
-      voiceStream?.getTracks().forEach(t=>t.stop());clearTimeout(voiceStop);
-      $("voice-record").disabled=true;$("voice-record").textContent="Start listening";$("voice-status").textContent="Transcribing locally…";
-      try{
-        if(!$("voice-dialog").open)return;
-        const blob=new Blob(chunks,{type:recorder.mimeType||"audio/webm"});
-        const result=await requestJSON("/api/voice",{method:"POST",headers:{...writeHeaders(false),"Content-Type":blob.type},body:blob});
-        if($("voice-dialog").open){$("voice-text").value=result.text;$("voice-status").textContent="Review the transcript before continuing.";}
-      }catch(err){$("voice-status").textContent=err.message;}
-      finally{$("voice-record").disabled=false;}
+    recorder.onerror=()=>{
+      if(!current())return;
+      cancelVoice();$("voice-status").textContent="Microphone recording failed. Select another microphone and retry.";
     };
-    recorder.start();$("voice-record").textContent="Stop listening";$("voice-status").textContent="Listening for up to 10 seconds…";
+    recorder.onstop=async()=>{
+      stream.getTracks().forEach(t=>t.stop());
+      if(!current())return;
+      voiceRecorder=null;voiceStream=null;clearTimeout(voiceStop);cleanupVoiceMeter();
+      $("voice-record").disabled=true;$("voice-record").textContent="Start listening";
+      $("voice-level").textContent="Recording finished";
+      try{
+        const blob=new Blob(chunks,{type:recorder.mimeType||chunks[0]?.type||"audio/webm"});
+        if(!blob.size)throw new Error("No microphone audio was captured. Try again.");
+        voicePlaybackURL=URL.createObjectURL(blob);$("voice-audio").src=voicePlaybackURL;
+        const download=$("voice-download");download.href=voicePlaybackURL;
+        const extension=blob.type.startsWith("audio/mp4")?"m4a":blob.type.startsWith("audio/ogg")?"ogg":blob.type.startsWith("audio/wav")?"wav":"webm";
+        download.download="microphone-test."+extension;
+        $("voice-playback").hidden=false;$("voice-status").textContent="Transcribing locally…";
+        const result=await requestJSON("/api/voice",{method:"POST",headers:{...writeHeaders(false),"Content-Type":blob.type},body:blob});
+        if(!current())return;
+        $("voice-text").value=result.text;
+        const d=result.diagnostics;
+        if(d)$("voice-diagnostics").textContent=`${d.seconds}s · peak ${d.peak_dbfs} dBFS · average ${d.rms_dbfs} dBFS${d.gain>1?" · adjusted gain "+d.gain+"×":""}`;
+        $("voice-status").textContent=result.warning||"Review the transcript before continuing.";
+      }catch(err){if(current())$("voice-status").textContent=err.message;}
+      finally{if(current()){voiceControls(false);$("voice-record").disabled=false;}}
+    };
+    recorder.start();startVoiceMeter(stream,session);
+    $("voice-record").textContent="Stop listening";$("voice-status").textContent="Listening for up to 10 seconds… Speak clearly and watch the meter.";
     voiceStop=setTimeout(stopVoice,10000);
-  }catch(e){voiceStream?.getTracks().forEach(t=>t.stop());$("voice-status").textContent=e.message;}
-  finally{$("voice-record").disabled=false;}
+    $("voice-record").disabled=false;
+  }catch(e){
+    stream?.getTracks().forEach(t=>t.stop());
+    if(current()){cleanupVoiceMeter();voiceRecorder=null;voiceStream=null;$("voice-status").textContent=e.message;voiceControls(false);$("voice-record").disabled=false;}
+  }
 }
 function parseKitchenDuration(text){
   const words={one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,fifteen:15,twenty:20,thirty:30,forty:40,sixty:60};
@@ -276,7 +363,7 @@ function reviewVoice(){
   if(m){$("voice-dialog").close();openFamilyEditor("grocery",null,m[1]);return;}
   m=text.match(/^(?:add|create)\s+(?:a\s+)?(?:task|chore|reminder)\s*[:,-]?\s*(.+)$/i);
   if(m){$("voice-dialog").close();openFamilyEditor(/\bchore\b/i.test(text)?"chore":/\breminder\b/i.test(text)?"reminder":"todo",null,m[1]);return;}
-  $("voice-status").textContent="Try a timer, adding groceries or tasks, show radar, show astronomy, or next cooking step. For questions use Ask AI.";
+  $("voice-status").textContent="Try a timer, adding groceries or tasks, show radar, show space, or next cooking step. For questions use Ask AI.";
 }
 function initFamily(){
   $("quick-add").hidden=!sessionInfo.authenticated;$("voice-open").hidden=!sessionInfo.authenticated;
@@ -303,7 +390,8 @@ function initFamily(){
   document.querySelectorAll(".timer-presets button").forEach(b=>b.onclick=()=>{$("timer-minutes").value=b.dataset.minutes;$("timer-seconds").value=0;});
   $("voice-open").onclick=openLocalAssistant;
   $("voice-close").onclick=()=>$("voice-dialog").close();
-  $("voice-dialog").addEventListener("close",stopVoice);$("voice-record").onclick=recordVoice;$("voice-run").onclick=reviewVoice;
+  $("voice-dialog").addEventListener("close",cancelVoice);
+  $("voice-device").onchange=()=>{try{localStorage.setItem("homeboard-voice-device",$("voice-device").value);}catch{}};$("voice-record").onclick=recordVoice;$("voice-run").onclick=reviewVoice;
   updateKitchenTimer();setInterval(updateKitchenTimer,500);
   loadFamily();setInterval(()=>{if(!document.hidden&&!$("family-editor").open)loadFamily();},30000);
 }
