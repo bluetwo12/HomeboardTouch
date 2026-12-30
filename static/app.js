@@ -547,6 +547,7 @@ async function loadSleep() {
     document.body.classList.toggle("weather-paused-sleep",asleep);
     if (asleep) {
       $("weather-radar-dialog").close();
+      stopCameraEmbed();
       stopFrame();
     }
     else resetIdle();
@@ -565,6 +566,7 @@ async function refreshDisplay() {
     const stepsWereHidden = cfg.show_steps === false, spotifyWasHidden = cfg.show_spotify === false;
     const oldReturnMinutes = returnMinutes();
     cfg = { clock_24h:true, ...data };
+    updateCameraShortcut(cfg.blue_iris_url);
     if (oldReturnMinutes !== returnMinutes()) resetMonthIdle();
     updateWeatherMotion();
     $("steps").hidden = cfg.show_steps === false;

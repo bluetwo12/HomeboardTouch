@@ -29,6 +29,7 @@
     <button type="button" data-view="meals">Meals</button>
     <button type="button" data-view="groceries">Groceries</button>
     <button type="button" data-view="photos">Photos</button>
+    <button type="button" id="camera-tab" data-view="cameras" hidden>Cameras</button>
     <button type="button" data-view="family">Family</button>
     <button type="button" data-view="settings">Settings</button>
   </div>
@@ -162,6 +163,14 @@
       <details id="grocery-warnings" hidden><summary>Review meal quantities</summary><ul id="grocery-warning-list"></ul></details>
     </div>
   </section>
+  <section id="cameras-view" class="household-view" hidden>
+    <header class="view-header"><h1>Cameras</h1><div class="camera-actions">
+      <button type="button" class="secondary" id="camera-embed">View here</button>
+      <a id="camera-external" class="primary" target="_blank" rel="noopener noreferrer">Open Blue Iris ↗</a>
+    </div></header>
+    <p id="camera-hint" role="status">View your existing Blue Iris website. If it cannot display inside this page, open it in a separate tab.</p>
+    <iframe id="camera-frame" title="Blue Iris cameras" referrerpolicy="no-referrer" sandbox="allow-scripts allow-same-origin allow-forms allow-presentation" allow="fullscreen" hidden></iframe>
+  </section>
   <section id="settings-view" class="household-view" hidden>
     <header class="view-header"><h1>Settings</h1></header>
     <section id="google-panel" class="google-panel" hidden>
@@ -185,6 +194,11 @@
       <p id="wake-status" role="status">Hands-free is off.</p>
     </section>
     <form id="settings-form" hidden>
+      <fieldset>
+        <legend>Blue Iris cameras</legend>
+        <label>Blue Iris website URL<input type="url" id="setting-blue-iris-url" placeholder="https://cameras.example.com/ui3.htm" autocomplete="off"></label>
+        <p>Enter your existing HTTPS Blue Iris web address (no username, password or login token). Leave blank to hide the Cameras tab.</p>
+      </fieldset>
       <fieldset>
         <legend>Appearance</legend>
         <div class="form-cols">

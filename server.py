@@ -35,7 +35,7 @@ import recurring_ical_events
 
 from homeboard_features import MAX_PHOTO_BYTES, PHOTO_TYPES, event_emoji, photo_file, photo_urls, calendar_window, parse_calendar_month, deduplicate_calendar_events
 from household_auth import COOKIE, SESSION_SECONDS, HouseholdAuth, write_private_json
-from household_settings import preferences, update_preferences
+from household_settings import preferences, update_preferences, camera_url
 from photo_upload import store_photo
 from google_calendar import GoogleCalendar, GoogleError
 from recipes import RecipeStore, import_url
@@ -902,7 +902,8 @@ class Handler(BaseHTTPRequestHandler):
                 layout=FAMILY.layout()
                 visible={item["id"]:item["visible"] for item in layout}
                 return self.send(200, {**CONFIG.get("display", {}), "dashboard_layout":layout,
-                                       "show_steps":visible["steps"], "show_spotify":visible["spotify"]})
+                                       "show_steps":visible["steps"], "show_spotify":visible["spotify"],
+                                       "blue_iris_url":camera_url(CONFIG.get("blue_iris_url", "")) if self.signed_in() else ""})
             if path == "/api/calendar":
                 today = date.today()
                 selected = parse_calendar_month(params["month"], today) if "month" in params else None

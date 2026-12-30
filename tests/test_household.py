@@ -86,6 +86,23 @@ class HouseholdHTTP(unittest.TestCase):
         self.assertEqual(self.request("POST", "/api/settings", {}, JSON_HEADERS)[0], 401)
         self.assertEqual(self.request("POST", "/api/google/event", {}, JSON_HEADERS)[0], 401)
 
+    def test_blue_iris_shortcut(self):
+        headers = self.login()
+        settings = json.loads(self.request("GET", "/api/settings", headers=headers)[2])
+        self.assertEqual(settings["blue_iris_url"], "")
+        for invalid in ["javascript:alert(1)", "http://camera.local", "https://u:p@camera.example",
+                        "https://camera.example/ui3.htm?session=secret", "https://camera.example/#token",
+                        "https://camera.example\\@evil.example", "https://camera.example:bad"]:
+            settings["blue_iris_url"] = invalid
+            self.assertEqual(self.request("POST", "/api/settings", settings, headers)[0], 400)
+        settings["blue_iris_url"] = "https://camera.example/ui3.htm"
+        self.assertEqual(self.request("POST", "/api/settings", settings, headers)[0], 200)
+        self.assertEqual(json.loads(self.request("GET", "/api/config", headers=headers)[2])["blue_iris_url"], settings["blue_iris_url"])
+        self.assertEqual(json.loads((self.root / "config.json").read_text())["blue_iris_url"], settings["blue_iris_url"])
+        self.assertEqual(self.request("GET", "/api/config")[0], 401)
+        self.app.CONFIG["auth"]["enabled"] = False
+        self.assertEqual(json.loads(self.request("GET", "/api/config")[2])["blue_iris_url"], "")
+
     def test_share_target_and_link_auth(self):
         from urllib.parse import urlencode, unquote
         url="https://youtu.be/AbCdEf01234"

@@ -36,6 +36,7 @@ async function initHousehold() {
   $("sign-out").hidden = !sessionInfo.authenticated;
   $("sign-out").addEventListener("click", async () => {
     try {
+      stopCameraEmbed();
       disableWake();
       await requestJSON("/api/logout",{method:"POST",headers:writeHeaders()});
       goToLogin();
@@ -58,6 +59,7 @@ async function initHousehold() {
   initFamily();
   initExtras();
   initWake();
+  initCameraShortcut();
   refreshGoogleStatus().catch(console.warn);
   const view = new URLSearchParams(location.search).get("view");
   selectView(location.hash.startsWith("#recipe-import=") || view === "recipes" ? "recipes" : view === "settings" ? "settings" : "calendar");
@@ -65,7 +67,9 @@ async function initHousehold() {
 }
 
 function selectView(name) {
-  if (!["calendar","agenda","recipes","meals","groceries","photos","family","settings"].includes(name)) return;
+  if (!["calendar","agenda","recipes","meals","groceries","photos","family","settings","cameras"].includes(name)) return;
+  if(name === "cameras" && !cameraShortcut) return;
+  if(name !== "cameras") stopCameraEmbed();
   activeView = name;
   const version = ++viewVersion;
   $("board").hidden = name !== "calendar";
@@ -235,6 +239,7 @@ async function loadSettings(version) {
     let photos = [];
     try { photos = (await requestJSON("/api/photos")).photos || []; } catch(e) { console.warn(e); }
     if (version !== viewVersion) return;
+    $("setting-blue-iris-url").value = data.blue_iris_url || "";
     $("setting-theme").value = data.appearance.theme;
     $("setting-accent").value = data.appearance.accent;
     $("setting-background-mode").value = data.appearance.background_mode;
@@ -270,6 +275,7 @@ async function loadSettings(version) {
 async function saveSettings(event) {
   event.preventDefault();
   const data = {
+    blue_iris_url:$("setting-blue-iris-url").value.trim(),
     appearance:{theme:$("setting-theme").value,accent:$("setting-accent").value,
       background_mode:$("setting-background-mode").value,background:$("setting-background").value},
     clock_24h:$("setting-clock").checked,
@@ -331,4 +337,45 @@ async function uploadPhotos(event) {
   $("photo-select").value = "";
   $("upload-photos").disabled = false;
   if (activeView === "photos") await loadPhotoGallery();
+}
+
+
+// Blue Iris stays responsible for its own authentication and camera playback.
+let cameraShortcut = "";
+function safeCameraShortcut(value) {
+  if (typeof value !== "string" || !value) return "";
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && !url.username && !url.password &&
+      !url.search && !url.hash && url.origin !== location.origin ? url.href : "";
+  } catch { return ""; }
+}
+function updateCameraShortcut(value) {
+  const next = sessionInfo.authenticated ? safeCameraShortcut(value) : "";
+  if (next !== cameraShortcut) stopCameraEmbed();
+  cameraShortcut = next;
+  $("camera-tab").hidden = !next;
+  if(next) $("camera-external").href = next;
+  else {
+    $("camera-external").removeAttribute("href");
+    if(activeView === "cameras") selectView("calendar");
+  }
+}
+function stopCameraEmbed() {
+  const frame = $("camera-frame");
+  frame.hidden = true;
+  frame.removeAttribute("src");
+  $("camera-embed").textContent = "View here";
+}
+function initCameraShortcut() {
+  $("camera-embed").onclick = () => {
+    const frame = $("camera-frame");
+    if(!frame.hidden) { stopCameraEmbed(); return; }
+    if(!cameraShortcut || document.hidden || asleep) return;
+    frame.src = cameraShortcut;
+    frame.hidden = false;
+    $("camera-embed").textContent = "Close view";
+  };
+  document.addEventListener("visibilitychange", () => { if(document.hidden) stopCameraEmbed(); });
+  window.addEventListener("pagehide", stopCameraEmbed);
 }

@@ -31,6 +31,7 @@ requirements.
 | Weather and Space | Open-Meteo forecasts, sunrise, current-condition animation, selectable NOAA/NWS radar and a Space view with lunar phases, seasons and estimated planet viewing opportunities. |
 | Appearance | Light or dark themes, plain or photo backgrounds, live weather backgrounds, seasonal decorations that layer over the weather, configurable sidebar widgets and a 12/24-hour clock with full AM/PM labels. |
 | Photo frame | Local photo uploads, slideshow with time/date, or an animated weather screensaver. |
+| Cameras | Optional shortcut to an existing HTTPS Blue Iris website; view in an embedded panel when permitted or in a separate tab. Blue Iris retains its own sign-in, live feeds and alert playback. |
 | Local assistant | Type or speak a request. Explicit supported commands are handled directly by HomeBoardTouch; general questions use optional local Ollama. Speaches supplies speech-to-text and spoken responses. An optional Pi wake helper supports hands-free activation. |
 | Optional legacy widgets | Fitbit steps, Spotify now playing/controls and Gmail-based package deliveries. Hide and rearrange widgets without removing their configuration. |
 
@@ -156,6 +157,17 @@ organizational labels, not separate logins or access-control roles. All signed-i
 household users share the same workspace. Google event writes are restricted
 to supported writable events; full recurrence-series/guest management and
 offline editing are not implemented.
+
+## Blue Iris cameras
+
+In **Settings → Blue Iris cameras**, save your existing HTTPS web address
+(e.g. `https://cameras.example.com/ui3.htm`). A **Cameras** tab appears.
+**View here** loads the existing website in a panel while keeping Homeboard's
+navigation visible; **Open Blue Iris** opens the original website in a new
+tab. If the remote site or its sign-in blocks embedding, use the separate tab.
+Do not weaken frame or login security to make embedding work. Leave the URL
+blank to hide the tab. No Blue Iris credentials, proxy, API integration or
+recording storage is required. The browser must be able to reach your site.
 
 ## Local AI and voice
 

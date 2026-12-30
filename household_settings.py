@@ -1,5 +1,6 @@
 """Validate and expose only the household display preferences, never secrets."""
 import copy
+from urllib.parse import urlsplit
 
 THEMES = ("legacy", "charcoal", "warm", "midnight", "black", "system")
 ACCENTS = ("default", "mint", "blue", "amber", "rose", "violet")
@@ -8,10 +9,30 @@ DEFAULT_SCREEN = {"enabled": False, "idle_seconds": 120, "photo_seconds": 20, "m
 DEFAULT_WEATHER = {"intensity":"subtle", "speed":"slow", "day_night":True, "palette":"light"}
 
 
+def camera_url(value):
+    """A browser-only HTTPS shortcut, never fetched by the server."""
+    if not isinstance(value, str) or len(value) > 1024:
+        raise ValueError("Enter a valid HTTPS Blue Iris URL.")
+    value = value.strip()
+    if not value:
+        return ""
+    try:
+        p = urlsplit(value)
+        _ = p.port
+        if (p.scheme != "https" or not p.hostname or p.username is not None or p.password is not None
+                or p.query or p.fragment or any(c.isspace() or ord(c) < 32 for c in value)
+                or "\\" in value):
+            raise ValueError()
+    except ValueError:
+        raise ValueError("Use a plain HTTPS Blue Iris URL without credentials, query or fragment.") from None
+    return value
+
+
 def preferences(config):
     display = config.get("display", {})
     calendar = config.get("calendar", {})
     return {
+        "blue_iris_url": camera_url(config.get("blue_iris_url", "")),
         "appearance": {
             "theme": display.get("theme", "legacy"),
             "accent": display.get("accent", "default"),
@@ -38,7 +59,7 @@ def update_preferences(config, data, backgrounds=()):
     """Return a new config with validated settings, preserving all integrations."""
     if isinstance(data,dict):
         existing=preferences(config)
-        data={**{k:existing[k] for k in ("seasonal_theme","seasonal_decorations") if k not in data},**data}
+        data={**{k:existing[k] for k in ("seasonal_theme","seasonal_decorations","blue_iris_url") if k not in data},**data}
     if not isinstance(data, dict) or set(data) != set(preferences(config)):
         raise ValueError("Invalid settings fields.")
     if data["seasonal_theme"] not in ("off","auto","spring","summer","autumn","winter","halloween","christmas","newyear"):
@@ -102,6 +123,7 @@ def update_preferences(config, data, backgrounds=()):
         normalized.append({"emoji": emoji.strip(), "keywords": [k.strip() for k in keywords]})
 
     updated = copy.deepcopy(config)
+    updated["blue_iris_url"] = camera_url(data["blue_iris_url"])
     display = updated.setdefault("display", {})
     display.update(appearance)
     display.update(seasonal_decorations=data["seasonal_decorations"],seasonal_theme=data["seasonal_theme"],clock_24h=data["clock_24h"], background_dim=dim,

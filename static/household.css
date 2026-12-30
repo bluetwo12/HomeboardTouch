@@ -247,3 +247,10 @@ html[data-theme]:not([data-theme="legacy"]) #navigation button:focus-visible,htm
 .walmart-query-panel label { min-width:0; }
 .walmart-more { justify-self:start; }
 @media(max-width:550px) { .walmart-query-panel { grid-template-columns:1fr; } }
+
+/* Keep Homeboard navigation accessible while viewing the existing Blue Iris site. */
+#cameras-view {width:100%;max-width:none;}
+.camera-actions {display:flex;gap:8px;flex-wrap:wrap;align-items:center;}
+#camera-external {display:inline-flex;align-items:center;text-decoration:none;}
+#camera-frame {display:block;width:100%;height:calc(100dvh - 215px);min-height:280px;background:#111;border:1px solid var(--hh-line);border-radius:10px;}
+@media(max-width:700px){#camera-frame{height:65dvh;}}
