@@ -80,6 +80,7 @@ class Integration(unittest.TestCase):
         cls.tmp = tempfile.TemporaryDirectory()
         cls.root = Path(cls.tmp.name)
         config = json.loads(Path("config.example.json").read_text())
+        config["calendar"]["fun_holidays"] = False
         config["calendar"]["feeds"] = [{"name": "Family", "color": "#345678", "url": "https://example.invalid/events.ics"}]
         config["display"]["screensaver"]["enabled"] = True
         (cls.root / "config.json").write_text(json.dumps(config))

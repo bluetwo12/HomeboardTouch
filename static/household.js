@@ -52,6 +52,8 @@ async function initHousehold() {
   ["setting-theme","setting-accent","setting-background-mode","setting-background","setting-weather-palette","setting-weather-intensity","setting-weather-speed","setting-weather-day-night","setting-frame-mode","setting-seasonal","setting-seasonal-decorations"].forEach(id =>
     $(id).addEventListener("change", previewAppearance));
   $("upload-background").addEventListener("click", uploadBackground);
+  $("leif-art-upload").onclick=uploadLeifArt;
+  $("leif-art-remove").onclick=removeLeifArt;
   $("settings-form").addEventListener("submit", saveSettings);
   initDialogDismissal();
   initGoogleEvents();
@@ -209,6 +211,39 @@ async function uploadBackground() {
   finally { button.disabled = false; $("save-settings").disabled = false; }
 }
 
+const LEIF_ART_URL="/api/holiday-art/leif-erikson";
+function showLeifArtPreview(present) {
+  const preview=$("leif-art-preview");
+  preview.hidden=!present;
+  $("leif-art-remove").hidden=!present;
+  if(present) preview.src=LEIF_ART_URL+"?v="+Date.now();
+  else preview.removeAttribute("src");
+}
+async function loadLeifArt() {
+  try { showLeifArtPreview((await requestJSON("/api/holiday-art")).leifErikson); }
+  catch(e) { $("leif-art-status").textContent=e.message; }
+}
+async function uploadLeifArt() {
+  const file=$("leif-art-file").files[0];
+  if(!file) { $("leif-art-status").textContent="Choose a picture first.";return; }
+  $("leif-art-upload").disabled=$("leif-art-remove").disabled=true;
+  $("leif-art-status").textContent="Uploading…";
+  try {
+    await requestJSON(LEIF_ART_URL+"/upload",{method:"POST",headers:{...writeHeaders(false),"Content-Type":file.type||"application/octet-stream"},body:file});
+    $("leif-art-file").value="";
+    showLeifArtPreview(true);
+    $("leif-art-status").textContent="Picture saved. Tap Leif Erikson Day on the calendar to view it.";
+  } catch(e) { $("leif-art-status").textContent=e.message; }
+  finally { $("leif-art-upload").disabled=$("leif-art-remove").disabled=false; }
+}
+async function removeLeifArt() {
+  $("leif-art-upload").disabled=$("leif-art-remove").disabled=true;
+  try {
+    await requestJSON(LEIF_ART_URL+"/remove",{method:"POST",headers:writeHeaders(),body:"{}"});
+    showLeifArtPreview(false);$("leif-art-status").textContent="Picture removed.";
+  } catch(e) { $("leif-art-status").textContent=e.message; }
+  finally { $("leif-art-upload").disabled=$("leif-art-remove").disabled=false; }
+}
 function addRule(rule) {
   const row = el("div","rule-row");
   const iconLabel = el("label",null,"Emoji");
@@ -264,6 +299,7 @@ async function loadSettings(version) {
     $("setting-photo").value = data.screensaver.photo_seconds;
     $("setting-calendar-view").value = data.calendar_view;
     $("setting-calendar-dedup").checked = data.calendar_deduplicate !== false;
+    $("setting-fun-holidays").checked = data.calendar_fun_holidays !== false;
     $("setting-calendar-return").value = data.calendar_return_minutes;
     $("setting-week-start").value = data.week_start;
     $("setting-weeks").value = data.weeks;
@@ -271,6 +307,7 @@ async function loadSettings(version) {
     data.emoji_rules.forEach(addRule);
     $("settings-status").textContent = "";
     $("settings-form").hidden = false;
+    loadLeifArt();
   } catch (e) { if (version === viewVersion) $("settings-status").textContent = e.message; }
 }
 
@@ -296,6 +333,7 @@ async function saveSettings(event) {
     calendar_return_minutes:Number($("setting-calendar-return").value),
     calendar_view:$("setting-calendar-view").value,
     calendar_deduplicate:$("setting-calendar-dedup").checked,
+    calendar_fun_holidays:$("setting-fun-holidays").checked,
     week_start:$("setting-week-start").value,
     weeks:Number($("setting-weeks").value),
     emoji_rules:[...document.querySelectorAll(".rule-row")].map(row=>({

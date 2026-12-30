@@ -47,6 +47,7 @@ import walmart_search
 import local_assistant
 import astronomy_data
 import weather_data
+from fun_holidays import holiday_events
 from voice_audio import normalize_voice, FORMATS, MAX_BYTES
 from recipe_video import local_post
 import uuid
@@ -58,6 +59,8 @@ CONFIG = json.loads((DATA_DIR / "config.json").read_text(encoding="utf-8-sig")) 
 AUTH = HouseholdAuth(DATA_DIR)
 TOKENS_FILE = DATA_DIR / "tokens.json"
 PHOTOS_DIR = DATA_DIR / "photos"
+HOLIDAY_ART_DIR = DATA_DIR / "holiday-art"
+LEIF_ART = "leif-erikson.jpg"
 RECIPES = RecipeStore(DATA_DIR)
 MEALS = MealStore(RECIPES)
 FAMILY = FamilyStore(DATA_DIR, CONFIG.get("display", {}))
@@ -186,6 +189,8 @@ def fetch_calendar(selected_month=None):
             errors.extend(google_errors)
         except GoogleError as e:
             errors.append(str(e))
+    if cfg.get("fun_holidays", True):
+        events.extend(holiday_events(first, last))
     if cfg.get("deduplicate",True):
         events = deduplicate_calendar_events(events)
     events.sort(key=lambda e: (e["start"], e["title"]))
@@ -860,6 +865,15 @@ class Handler(BaseHTTPRequestHandler):
                     if photo:
                         return self.send(200, photo.read_bytes(), "image/jpeg")
                 return self.send(404, {"error": "Not found."})
+            if path in ("/api/holiday-art", "/api/holiday-art/leif-erikson"):
+                if not self.signed_in():
+                    return self.send(403, {"error":"Enable household sign-in to use holiday pictures."})
+                art = photo_file(HOLIDAY_ART_DIR, LEIF_ART)
+                if path == "/api/holiday-art":
+                    return self.send(200, {"leifErikson": bool(art)})
+                if art:
+                    return self.send(200, art.read_bytes(), "image/jpeg")
+                return self.send(404, {"error":"No holiday picture uploaded."})
             if path == "/api/settings":
                 if not self.auth_enabled():
                     return self.send(403, {"error": "Enable household sign-in to edit settings."})
@@ -1128,6 +1142,20 @@ class Handler(BaseHTTPRequestHandler):
                     VIDEO.start(key, transcript=transcript, video_source=source)
                     return self.send(202, {"id":key})
                 return self.send(404, {"error": "Not found."})
+            if path in ("/api/holiday-art/leif-erikson/upload", "/api/holiday-art/leif-erikson/remove"):
+                if not self.signed_in():
+                    return self.send(403, {"error":"Enable household sign-in to use holiday pictures."})
+                if path.endswith("/upload"):
+                    return self.upload_photo(HOLIDAY_ART_DIR, holiday=True)
+                if not _upload_slot.acquire(blocking=False):
+                    return self.send(429, {"error":"Another photo is uploading. Please retry."})
+                try:
+                    art = photo_file(HOLIDAY_ART_DIR, LEIF_ART)
+                    if art:
+                        art.unlink(missing_ok=True)
+                    return self.send(200, {"ok":True})
+                finally:
+                    _upload_slot.release()
             if path == "/api/photos/upload":
                 if not self.auth_enabled():
                     return self.send(403, {"error": "Enable household sign-in to upload photos."})
@@ -1207,7 +1235,7 @@ class Handler(BaseHTTPRequestHandler):
             raise
         return self.send(202, {"id":key})
 
-    def upload_photo(self, directory=PHOTOS_DIR, recipe=False):
+    def upload_photo(self, directory=PHOTOS_DIR, recipe=False, holiday=False):
         if (self.headers.get("X-Homeboard-Request") != "1"
                 or self.headers.get_content_type() not in {"image/jpeg", "image/png", "image/webp", "application/octet-stream"}):
             raise ValueError("Upload JPEG, PNG or WebP photos only.")
@@ -1222,6 +1250,9 @@ class Handler(BaseHTTPRequestHandler):
             if len(data) != length:
                 raise ValueError("Incomplete upload.")
             name, duplicate = store_photo(directory, data)
+            if holiday:
+                os.replace(directory / name, directory / LEIF_ART)
+                return self.send(200, {"photo":"/api/holiday-art/leif-erikson"})
             return self.send(200 if duplicate else 201, {"photo": name if recipe else "/api/photos/" + name, "duplicate": duplicate})
         finally:
             _upload_slot.release()

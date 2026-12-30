@@ -50,6 +50,7 @@ def preferences(config):
         "screensaver": {**DEFAULT_SCREEN, **{k: v for k, v in display.get("screensaver", {}).items() if k in DEFAULT_SCREEN}},
         "calendar_return_minutes": display.get("calendar_return_minutes", 3),
         "calendar_deduplicate": calendar.get("deduplicate",True),
+        "calendar_fun_holidays": calendar.get("fun_holidays", True),
         "calendar_view": calendar.get("view_mode", "month"),
         "week_start": calendar.get("week_start", "sunday"),
         "weeks": calendar.get("weeks", 4),
@@ -61,7 +62,7 @@ def update_preferences(config, data, backgrounds=()):
     """Return a new config with validated settings, preserving all integrations."""
     if isinstance(data,dict):
         existing=preferences(config)
-        data={**{k:existing[k] for k in ("seasonal_theme","seasonal_decorations","blue_iris_url","weather_provider") if k not in data},**data}
+        data={**{k:existing[k] for k in ("seasonal_theme","seasonal_decorations","blue_iris_url","weather_provider","calendar_fun_holidays") if k not in data},**data}
     if not isinstance(data, dict) or set(data) != set(preferences(config)):
         raise ValueError("Invalid settings fields.")
     if data["weather_provider"] not in PROVIDERS:
@@ -93,7 +94,7 @@ def update_preferences(config, data, backgrounds=()):
         raise ValueError("Choose a photo or animated weather screensaver.")
     if type(data["clock_24h"]) is not bool or type(screen["enabled"]) is not bool:
         raise ValueError("Clock and photo frame switches must be true or false.")
-    if any(type(data[key]) is not bool for key in ("animate_weather","calendar_deduplicate")):
+    if any(type(data[key]) is not bool for key in ("animate_weather","calendar_deduplicate","calendar_fun_holidays")):
         raise ValueError("Widget switches must be true or false.")
     dim = data["background_dim"]
     if type(dim) not in (int, float) or not 0 <= dim <= 0.9:
@@ -135,5 +136,5 @@ def update_preferences(config, data, backgrounds=()):
                    animate_weather=data["animate_weather"], weather_background=weather,
                    calendar_return_minutes=data["calendar_return_minutes"],
                    screensaver={**display.get("screensaver", {}), **screen})
-    updated.setdefault("calendar", {}).update(deduplicate=data["calendar_deduplicate"],view_mode=data["calendar_view"], week_start=data["week_start"], weeks=data["weeks"], emoji_rules=normalized)
+    updated.setdefault("calendar", {}).update(deduplicate=data["calendar_deduplicate"],fun_holidays=data["calendar_fun_holidays"],view_mode=data["calendar_view"], week_start=data["week_start"], weeks=data["weeks"], emoji_rules=normalized)
     return updated

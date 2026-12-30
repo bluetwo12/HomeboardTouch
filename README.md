@@ -22,7 +22,7 @@ requirements.
 
 | Area | What you can do |
 | --- | --- |
-| Calendar | Fixed calendar month or rolling weeks, agenda, swipe/arrow month navigation, automatic return to today, calendar colors, cross-calendar event deduplication and keyword-based event emojis. Connect two Google account slots and create, edit or delete supported events on writable calendars; read-only iCal feeds remain supported. |
+| Calendar | Fixed calendar month or rolling weeks, agenda, swipe/arrow month navigation, automatic return to today, calendar colors, cross-calendar event deduplication, optional recurring fun holidays and keyword-based event emojis. Connect two Google account slots and create, edit or delete supported events on writable calendars; read-only iCal feeds remain supported. |
 | Family organization | Family profiles and colors, shared to-do lists, recurring chores, reminders, quick add, announcements, countdowns, points and redeemable rewards. |
 | Recipes | Private recipe library, favorites, categories, webpage imports, editable AI-assisted photo/video/caption drafts, serving scaling, guided cooking and step navigation. |
 | Meals and groceries | Weekly meal planning with calendar overlays, ingredient aggregation, shared grocery lists, direct recipe-to-list additions, handwritten shopping-list photo scanning, pantry exclusions and purchased checkmarks. |

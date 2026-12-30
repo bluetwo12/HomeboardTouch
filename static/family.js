@@ -6,7 +6,7 @@ function familyCalendarMatch(event) {
   if (!familyFilter) return true;
   const profile=familyData?.profiles.find(p=>p.id===familyFilter);
   if (!profile) return true;
-  if (event.source==="meal") return true;
+  if (event.source==="meal" || event.source==="fun_holiday" || event.calendarSources?.includes("homeboard:fun-holidays")) return true;
   return (event.calendarSources||[event.calendarId||event.calendar]).some(id=>profile.calendars.includes(id));
 }
 function familyCalendarColor(event) {

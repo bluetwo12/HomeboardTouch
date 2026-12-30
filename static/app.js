@@ -351,12 +351,13 @@ function renderCalendar() {
       const isBar = ev.allDay || ev.e - ev.s >= DAY;
       if (isBar ? (ev.s < next && ev.e > day) : (ev.s >= day && ev.s < next)) (isBar ? bars : timed).push(ev);
     }
-    for (const ev of bars) {
+    const appendBar = ev => {
       const b = eventButton(ev, "bar" + (ev.s < day ? " cont" : ""));
       b.textContent = eventLabel(ev);
       b.style.background = ev.color;
       list.append(b);
-    }
+    };
+    for (const ev of bars.filter(ev=>ev.source!=="fun_holiday")) appendBar(ev);
     for (const ev of timed) {
       const t = eventButton(ev, "timed");
       const dot = el("span", "dot");
@@ -364,6 +365,7 @@ function renderCalendar() {
       t.append(dot, el("span", "time", fmtTime(ev.s)), eventLabel(ev));
       list.append(t);
     }
+    for (const ev of bars.filter(ev=>ev.source==="fun_holiday")) appendBar(ev);
     cell.append(list);
     cells.push(cell);
   }
@@ -379,11 +381,20 @@ function eventButton(ev, cls) {
   button.addEventListener("click", () => {
     if(ev.source==="meal"&&ev.mealId) { openMealDetail(ev.mealId); return; }
     $("event-title").textContent = eventLabel(ev);
-    $("event-calendar").textContent = ev.calendar || "";
+    $("event-calendar").textContent = ev.source==="fun_holiday" ? ("Fun holidays · "+(ev.national_observance ? "National observance" : "Unofficial observance")) : (ev.calendar || "");
     const end = ev.allDay ? new Date(ev.e.getFullYear(), ev.e.getMonth(), ev.e.getDate() - 1) : ev.e;
     const format = (d) => ev.allDay ? d.toLocaleDateString() : d.toLocaleString();
     $("event-when").textContent = format(ev.s) + (ev.allDay ? " (all day)" : "") +
       (end > ev.s ? " – " + format(end) : "");
+    const art=$("event-holiday-art");
+    art.hidden=true;art.removeAttribute("src");
+    // Show only for the holiday, including an exact duplicate merged with a Google event.
+    if(sessionInfo.authenticated && ev.title.trim().toLowerCase()==="leif erikson day" &&
+        ev.startDate?.endsWith("-10-09")) {
+      art.onload=()=>{art.hidden=false;};
+      art.onerror=()=>{art.hidden=true;};
+      art.src=LEIF_ART_URL+"?v="+Date.now();
+    } else art.onload=art.onerror=null;
     configureGoogleEvent(ev);
     $("event-dialog").showModal();
   });

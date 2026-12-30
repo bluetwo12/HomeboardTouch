@@ -250,3 +250,17 @@ calendar weather tooltips identify the forecast source (NWS lows are overnight l
 Select Open-Meteo only for the original behavior. Existing latitude, longitude and
 temperature units are preserved. Weather is refreshed every five minutes; stations
 may report less frequently. No API key is required.
+
+### Fun holidays
+
+**Settings → Calendar → Show fun holidays** is enabled by default. HomeBoardTouch
+includes 25 optional national and unofficial observances per year, e.g. Pizza Day, Pi Day,
+Doughnut Day and Leif Erikson Day. They use local date rules, appear in gold with emojis, are read-only
+and are never added to Google Calendar. Regular events take priority in the month
+grid. The same cross-calendar deduplication option applies. Fixed-date and
+weekday-based observances repeat every year without any network requests.
+
+Under Calendar settings, upload a JPEG, PNG or WebP as the Leif Erikson Day
+picture; it saves immediately in the private /data/holiday-art directory, separate
+from slideshow pictures. Tap the October 9 calendar event to view it. Remove or
+replace it in the same settings. No artwork is included in the repository.

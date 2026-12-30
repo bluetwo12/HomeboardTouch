@@ -20,6 +20,7 @@
   "calendar": {
     "view_mode": "month",
     "deduplicate": true,
+    "fun_holidays": true,
     "weeks": 4,
     "week_start": "sunday",
     "refresh_minutes": 10,

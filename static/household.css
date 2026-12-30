@@ -254,3 +254,9 @@ html[data-theme]:not([data-theme="legacy"]) #navigation button:focus-visible,htm
 #camera-external {display:inline-flex;align-items:center;text-decoration:none;}
 #camera-frame {display:block;width:100%;height:calc(100dvh - 215px);min-height:280px;background:#111;border:1px solid var(--hh-line);border-radius:10px;}
 @media(max-width:700px){#camera-frame{height:65dvh;}}
+
+/* Holiday pictures are local and separate from the household slideshow. */
+.holiday-art-settings { margin:12px 0; }
+#leif-art-preview { display:block; max-width:min(100%,320px); max-height:210px; object-fit:contain; border-radius:8px; margin:8px 0; }
+#event-holiday-art { display:block; max-width:100%; max-height:45dvh; object-fit:contain; border-radius:8px; margin:12px auto; }
+#leif-art-preview[hidden],#event-holiday-art[hidden] { display:none; }

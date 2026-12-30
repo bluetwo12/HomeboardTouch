@@ -27,6 +27,7 @@ class HouseholdHTTP(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
         config = json.loads(Path("config.example.json").read_text())
+        config["calendar"]["fun_holidays"] = False
         config["auth"] = {"enabled": True, "secure_cookie": True}
         config["fitbit"]["client_secret"] = "private-fixture"
         config["calendar"]["feeds"] = []
@@ -147,6 +148,28 @@ class HouseholdHTTP(unittest.TestCase):
         self.assertEqual(self.request("POST","/api/meals/delete",{"id":meal["id"]},headers)[0],200)
         self.assertEqual(json.loads(self.request("GET","/api/calendar",headers=second)[2])["events"],[])
         self.assertEqual(json.loads(self.request("GET","/api/groceries?week="+week,headers=second)[2])["items"],[])
+
+    def test_fun_holidays_toggle_invalidates_browsed_calendar(self):
+        from datetime import date
+        today=date.today()
+        year=today.year if today.month <= 2 else today.year+1
+        path=f"/api/calendar?month={year}-02"
+        headers=self.login()
+        with patch.object(self.app.GOOGLE,"events",return_value=([],[])) as provider:
+            first=json.loads(self.request("GET",path,headers=headers)[2])
+            self.assertEqual(first["events"],[])
+            values=json.loads(self.request("GET","/api/settings",headers=headers)[2])
+            values["calendar_fun_holidays"]=True
+            self.assertEqual(self.request("POST","/api/settings",values,headers)[0],200)
+            result=json.loads(self.request("GET",path,headers=headers)[2])
+            pizza=next(e for e in result["events"] if e["title"]=="National Pizza Day")
+            self.assertEqual(pizza["startDate"],f"{year}-02-09")
+            self.assertEqual(pizza["emoji"],"🍕")
+            self.assertFalse(pizza["editable"])
+            values["calendar_fun_holidays"]=False
+            self.assertEqual(self.request("POST","/api/settings",values,headers)[0],200)
+            self.assertEqual(json.loads(self.request("GET",path,headers=headers)[2])["events"],[])
+            self.assertEqual(provider.call_count,3)
 
     def test_calendar_navigation_loads_separate_windows_and_live_meals(self):
         from datetime import date, timedelta
@@ -489,6 +512,30 @@ class HouseholdHTTP(unittest.TestCase):
         self.assertEqual(self.request("POST", "/api/settings", values, headers)[0], 200)
         self.assertEqual(json.loads(self.request("GET", "/api/config", headers=headers)[2])["background"], values["appearance"]["background"])
         self.assertEqual(json.loads(self.request("GET", "/api/settings", headers=headers)[2])["appearance"], values["appearance"])
+
+    def test_leif_erikson_picture_is_private_and_separate_from_slideshow(self):
+        route="/api/holiday-art/leif-erikson"
+        headers=self.login()
+        self.assertEqual(self.request("GET",route)[0],401)
+        self.assertEqual(self.request("GET",route,headers=headers)[0],404)
+        self.assertEqual(json.loads(self.request("GET","/api/holiday-art",headers=headers)[2]),{"leifErikson":False})
+        buf=io.BytesIO()
+        Image.new("RGB",(100,60),"yellow").save(buf,format="PNG")
+        data=buf.getvalue()
+        image_headers={**headers,"Content-Type":"image/png"}
+        self.assertEqual(self.request("POST",route+"/upload",data,{"Content-Type":"image/png"})[0],401)
+        self.assertEqual(self.request("POST",route+"/upload",data,{"Cookie":headers["Cookie"],"Content-Type":"image/png","X-Homeboard-Request":"1"})[0],403)
+        self.assertEqual(self.request("POST",route+"/upload",b"not an image",image_headers)[0],400)
+        self.assertEqual(self.request("POST",route+"/upload",data,image_headers)[0],200)
+        status,_,body=self.request("GET",route,headers=headers)
+        self.assertEqual(status,200)
+        with Image.open(io.BytesIO(body)) as image:
+            self.assertEqual(image.size,(100,60))
+            self.assertEqual(image.format,"JPEG")
+        self.assertTrue(json.loads(self.request("GET","/api/holiday-art",headers=headers)[2])["leifErikson"])
+        self.assertEqual(json.loads(self.request("GET","/api/photos",headers=headers)[2])["photos"],[])
+        self.assertEqual(self.request("POST",route+"/remove",{},headers)[0],200)
+        self.assertEqual(self.request("GET",route,headers=headers)[0],404)
 
     def test_photo_upload_and_dedup(self):
         headers = self.login() | {"Content-Type":"image/png"}
