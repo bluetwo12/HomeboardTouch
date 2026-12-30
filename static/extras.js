@@ -172,7 +172,6 @@ function initExtras(){
   $("converter-open").onclick=()=>{updateConverter();$("converter-dialog").showModal();};
   $("astronomy-open").onclick=openAstronomy;
   $("cooking-next").onclick=()=>moveCooking(1);$("cooking-prev").onclick=()=>moveCooking(-1);
-  $("cooking-close").onclick=()=>$("cooking-dialog").close();
   $("cooking-dialog").addEventListener("close",()=>{if(!$("cooking-dialog").open)cookingSession=null;});
   $("cooking-convert").onclick=()=>$("converter-open").click();$("cooking-timer").onclick=openCookingTimer;
   $("cooking-voice").hidden=!sessionInfo.authenticated;$("cooking-voice").onclick=openLocalAssistant;

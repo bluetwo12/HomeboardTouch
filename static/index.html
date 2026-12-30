@@ -17,6 +17,7 @@
 <link rel="stylesheet" href="weather-background.css">
 <link rel="stylesheet" href="family.css">
 <link rel="stylesheet" href="extras.css">
+<link rel="stylesheet" href="dialogs.css">
 </head>
 <body>
 <div id="bg"><div id="weather-background" class="weather-backdrop" aria-hidden="true" hidden></div><div id="seasonal-background" class="seasonal-backdrop" aria-hidden="true" hidden></div></div>
@@ -274,8 +275,9 @@
     </form>
   </section>
 </main>
-<dialog id="recipe-editor" class="recipe-dialog">
-  <h2 id="recipe-editor-heading">New recipe</h2>
+<dialog id="recipe-editor" class="recipe-dialog dialog-dismissible" data-dismiss-blocked-by="recipe-save" aria-labelledby="recipe-editor-heading">
+  <div class="dialog-header"><h2 id="recipe-editor-heading">New recipe</h2><button type="button" data-dialog-dismiss aria-label="Close pop-up" title="Close pop-up">×</button></div>
+
   <form id="recipe-form">
     <label>Title<input id="recipe-title" required maxlength="180"></label>
     <div class="form-cols"><label>Category<input id="recipe-edit-category" maxlength="100"></label><label>Servings<input id="recipe-servings" type="number" min="1" max="1000"></label></div>
@@ -293,8 +295,9 @@
     <div class="recipe-actions"><button type="button" id="recipe-cancel" class="secondary">Cancel</button><button type="submit" id="recipe-save" class="primary">Save recipe</button></div>
   </form>
 </dialog>
-<dialog id="recipe-import" class="recipe-dialog">
-  <h2 id="recipe-import-heading"></h2>
+<dialog id="recipe-import" class="recipe-dialog dialog-dismissible" data-dismiss-blocked-by="recipe-import-cancel" aria-labelledby="recipe-import-heading">
+  <div class="dialog-header"><h2 id="recipe-import-heading"></h2><button type="button" data-dialog-dismiss aria-label="Close pop-up" title="Close pop-up">×</button></div>
+
   <form id="recipe-import-form">
     <div id="recipe-url-fields"><label>Recipe website or video link<input id="recipe-url" type="url" maxlength="2000" placeholder="https://…"></label><p>Supports recipe websites and public YouTube, Facebook, Instagram and TikTok metadata when available.</p></div>
     <div id="recipe-social-fields" hidden>
@@ -325,12 +328,14 @@
     <div class="recipe-actions"><button type="button" id="recipe-import-cancel" class="secondary">Cancel</button><button type="submit" id="recipe-import-submit" class="primary">Extract recipe</button></div>
   </form>
 </dialog>
-<dialog id="recipe-detail" class="recipe-dialog">
-  <div class="recipe-actions"><button id="recipe-detail-close" class="secondary">Close</button><button id="recipe-cook" class="primary" type="button">Start cooking</button><button id="recipe-plan" class="primary">Plan meal</button><button id="recipe-grocery" class="secondary">Add ingredients to groceries</button><button id="recipe-edit" class="secondary">Edit</button><button id="recipe-delete" class="secondary">Delete</button></div>
+<dialog id="recipe-detail" class="recipe-dialog dialog-dismissible" aria-label="Recipe details">
+  <div class="dialog-header"><button id="recipe-detail-close" type="button" data-dialog-dismiss aria-label="Close" title="Close">×</button></div>
+  <div class="recipe-actions"><button id="recipe-cook" class="primary" type="button">Start cooking</button><button id="recipe-plan" class="primary">Plan meal</button><button id="recipe-grocery" class="secondary">Add ingredients to groceries</button><button id="recipe-edit" class="secondary">Edit</button><button id="recipe-delete" class="secondary">Delete</button></div>
   <div id="recipe-detail-body"></div>
 </dialog>
-<dialog id="recipe-grocery-dialog" class="recipe-dialog" aria-labelledby="recipe-grocery-title">
-  <h2 id="recipe-grocery-title">Add ingredients to groceries</h2>
+<dialog id="recipe-grocery-dialog" class="recipe-dialog dialog-dismissible" aria-labelledby="recipe-grocery-title" data-dismiss-blocked-by="recipe-grocery-cancel">
+  <div class="dialog-header"><h2 id="recipe-grocery-title">Add ingredients to groceries</h2><button type="button" data-dialog-dismiss aria-label="Close pop-up" title="Close pop-up">×</button></div>
+
   <form id="recipe-grocery-form">
     <div class="form-cols"><label>Shopping week<select id="recipe-grocery-week" required></select></label><label>Servings<input id="recipe-grocery-servings" type="number" min="1" max="1000" step="1"></label></div>
     <p id="recipe-grocery-note">Select ingredients you need. Amounts are scaled on addition when possible.</p>
@@ -341,8 +346,9 @@
     <div class="recipe-actions"><button id="recipe-grocery-cancel" type="button" class="secondary">Cancel</button><button id="recipe-grocery-save" type="submit" class="primary">Add selected ingredients</button></div>
   </form>
 </dialog>
-<dialog id="grocery-scan-dialog" class="recipe-dialog" aria-labelledby="grocery-scan-title">
-  <h2 id="grocery-scan-title">Scan shopping list</h2>
+<dialog id="grocery-scan-dialog" class="recipe-dialog dialog-dismissible" aria-labelledby="grocery-scan-title" data-dismiss-blocked-by="grocery-scan-cancel">
+  <div class="dialog-header"><h2 id="grocery-scan-title">Scan shopping list</h2><button type="button" data-dialog-dismiss aria-label="Close pop-up" title="Close pop-up">×</button></div>
+
   <p id="grocery-scan-week"></p>
   <div id="grocery-scan-photo-controls">
     <div class="form-cols">
@@ -361,8 +367,9 @@
     <div class="recipe-actions"><button id="grocery-scan-cancel" type="button" class="secondary">Cancel</button><button id="grocery-scan-save" type="submit" class="primary">Add to grocery list</button><button id="grocery-scan-shop" type="submit" class="secondary">Add &amp; shop Walmart</button></div>
   </form>
 </dialog>
-<dialog id="walmart-dialog" class="recipe-dialog" aria-labelledby="walmart-title">
-  <h2 id="walmart-title">Shop Walmart</h2>
+<dialog id="walmart-dialog" class="recipe-dialog dialog-dismissible" aria-labelledby="walmart-title" data-dismiss-blocked-by="walmart-close">
+  <div class="dialog-header"><h2 id="walmart-title">Shop Walmart</h2><button type="button" data-dialog-dismiss aria-label="Close pop-up" title="Close pop-up">×</button></div>
+
   <p>Review needed groceries, select products and choose package counts. Pantry and purchased items are excluded.</p>
   <form id="walmart-form">
     <div class="recipe-actions"><button id="walmart-all" type="button" class="secondary">Select all</button><button id="walmart-none" type="button" class="secondary">Clear selection</button><button id="walmart-find" type="button" class="secondary" hidden>Find matches</button></div>
@@ -372,8 +379,9 @@
     <div class="recipe-actions"><button id="walmart-close" type="button" class="secondary">Close</button><button id="walmart-prepare" type="submit" class="primary">Prepare cart</button><a id="walmart-open" class="primary walmart-open" target="_blank" rel="noopener noreferrer" hidden>Open Walmart cart</a></div>
   </form>
 </dialog>
-<dialog id="meal-editor" class="recipe-dialog" aria-labelledby="meal-editor-heading">
-  <h2 id="meal-editor-heading">Plan a meal</h2>
+<dialog id="meal-editor" class="recipe-dialog dialog-dismissible" aria-labelledby="meal-editor-heading" data-dismiss-blocked-by="meal-save">
+  <div class="dialog-header"><h2 id="meal-editor-heading">Plan a meal</h2><button type="button" data-dialog-dismiss aria-label="Close pop-up" title="Close pop-up">×</button></div>
+
   <form id="meal-form">
     <div class="form-cols"><label>Date<input id="meal-date" type="date" required min="1900-01-01" max="2199-12-31"></label>
       <label>Meal<select id="meal-slot"><option>Breakfast</option><option>Lunch</option><option>Dinner</option><option>Snack</option></select></label></div>
@@ -386,13 +394,15 @@
     <div class="recipe-actions"><button id="meal-cancel" class="secondary" type="button">Cancel</button><button id="meal-save" class="primary" type="submit">Save meal</button></div>
   </form>
 </dialog>
-<dialog id="meal-detail" class="recipe-dialog" aria-labelledby="meal-detail-title">
-  <h2 id="meal-detail-title"></h2><p id="meal-detail-when"></p><p id="meal-detail-notes"></p>
+<dialog id="meal-detail" class="recipe-dialog dialog-dismissible" aria-labelledby="meal-detail-title" data-dismiss-blocked-by="meal-delete">
+  <div class="dialog-header"><h2 id="meal-detail-title"></h2><button type="button" data-dialog-dismiss aria-label="Close pop-up" title="Close pop-up">×</button></div>
+  <p id="meal-detail-when"></p><p id="meal-detail-notes"></p>
   <div class="recipe-actions"><button id="meal-cook" class="primary">Cook recipe</button><button id="meal-edit" class="secondary">Edit meal</button><button id="meal-delete" class="secondary">Remove meal</button><button id="meal-close" class="secondary">Close</button></div>
   <p id="meal-detail-status" role="status"></p>
 </dialog>
-<dialog id="event-dialog" aria-labelledby="event-title">
-  <h2 id="event-title"></h2>
+<dialog id="event-dialog" aria-labelledby="event-title" class="dialog-dismissible" data-dismiss-blocked-by="delete-event">
+  <div class="dialog-header"><h2 id="event-title"></h2><button type="button" data-dialog-dismiss aria-label="Close pop-up" title="Close pop-up">×</button></div>
+
   <p id="event-calendar"></p>
   <p id="event-when"></p>
   <div id="google-event-actions" hidden>
@@ -402,8 +412,9 @@
   </div>
   <form method="dialog"><button class="touch-button">Close</button></form>
 </dialog>
-<dialog id="google-event-dialog" aria-labelledby="google-event-heading">
-  <h2 id="google-event-heading">New event</h2>
+<dialog id="google-event-dialog" aria-labelledby="google-event-heading" class="dialog-dismissible" data-dismiss-blocked-by="save-google-event">
+  <div class="dialog-header"><h2 id="google-event-heading">New event</h2><button type="button" data-dialog-dismiss aria-label="Close pop-up" title="Close pop-up">×</button></div>
+
   <form id="google-event-form">
     <label>Calendar<select id="google-event-calendar" required></select></label>
     <label>Title<input id="google-event-title" maxlength="250" required></label>
@@ -414,11 +425,8 @@
     <div class="event-editor-buttons"><button type="button" id="cancel-google-event" class="secondary">Cancel</button><button type="submit" class="primary" id="save-google-event">Save</button></div>
   </form>
 </dialog>
-<dialog id="weather-radar-dialog" class="family-dialog" aria-labelledby="weather-radar-title">
-  <div class="radar-toolbar">
-    <h2 id="weather-radar-title">Weather radar</h2>
-    <form method="dialog"><button type="submit" class="secondary">Close</button></form>
-  </div>
+<dialog id="weather-radar-dialog" class="family-dialog dialog-dismissible" aria-labelledby="weather-radar-title">
+  <div class="dialog-header"><h2 id="weather-radar-title">Weather radar</h2><button type="button" data-dialog-dismiss aria-label="Close" title="Close">×</button></div>
   <div class="radar-controls">
     <label>Radar area<select id="radar-area">
       <option value="SOUTHEAST">Southeast US</option>
@@ -433,9 +441,10 @@
   <p id="radar-status" role="status"></p>
   <div class="radar-footer"><span>NOAA / National Weather Service · Observed radar</span><a href="https://radar.weather.gov/" target="_blank" rel="noopener noreferrer">Open interactive radar ↗</a></div>
 </dialog>
-<dialog id="family-editor" class="family-dialog">
+<dialog id="family-editor" class="family-dialog dialog-dismissible" data-dismiss-blocked-by="family-submit" aria-labelledby="family-editor-title">
+  <div class="dialog-header"><h2 id="family-editor-title">Add or edit household item</h2><button type="button" data-dialog-dismiss aria-label="Close pop-up" title="Close pop-up">×</button></div>
   <form id="family-form">
-    <h2>Add or edit household item</h2>
+
     <label>Type<select id="family-kind"><option value="event">Calendar event</option><option value="grocery">Grocery item</option><option value="todo">To-do</option><option value="chore">Chore</option><option value="reminder">Reminder</option><option value="profile">Family member</option><option value="announcement">Announcement</option><option value="countdown">Countdown</option><option value="reward">Reward</option></select></label>
     <label>Name / title<input id="family-title" required maxlength="100"></label>
     <div id="family-task-fields" hidden>
@@ -457,14 +466,16 @@
     <div class="event-editor-buttons"><button type="button" id="family-cancel" class="secondary">Cancel</button><button type="submit" id="family-submit" class="primary">Save</button></div>
   </form>
 </dialog>
-<dialog id="timer-dialog" class="family-dialog">
-  <form id="timer-form"><h2>Kitchen timer</h2><div id="timer-readout" aria-live="off">00:00</div>
+<dialog id="timer-dialog" class="family-dialog dialog-dismissible" aria-labelledby="timer-dialog-title">
+  <div class="dialog-header"><h2 id="timer-dialog-title">Kitchen timer</h2><button type="button" data-dialog-dismiss aria-label="Close pop-up" title="Close pop-up">×</button></div>
+  <form id="timer-form"><div id="timer-readout" aria-live="off">00:00</div>
     <div class="timer-presets"><button type="button" data-minutes="1" class="secondary">1 min</button><button type="button" data-minutes="5" class="secondary">5 min</button><button type="button" data-minutes="10" class="secondary">10 min</button><button type="button" data-minutes="20" class="secondary">20 min</button></div>
     <label>Minutes<input type="number" id="timer-minutes" min="0" max="1440" value="5" required></label><label>Seconds<input type="number" id="timer-seconds" min="0" max="59" value="0" required></label>
     <p id="timer-status" role="status"></p><div class="event-editor-buttons"><button id="timer-cancel" type="button" class="secondary">Clear timer</button><button id="timer-close" type="button" class="secondary">Close</button><button type="submit" class="primary">Start</button></div>
   </form>
 </dialog>
-<dialog id="voice-dialog" class="family-dialog"><h2>Local assistant</h2>
+<dialog id="voice-dialog" class="family-dialog dialog-dismissible" aria-labelledby="voice-dialog-title">
+  <div class="dialog-header"><h2 id="voice-dialog-title">Local assistant</h2><button type="button" data-dialog-dismiss aria-label="Close pop-up" title="Close pop-up">×</button></div>
   <p>Type or record a question or command. Your configured local Ollama and Speaches services handle AI requests.</p>
   <label>Microphone<select id="voice-device"><option value="">System default microphone</option></select></label>
   <div class="voice-meter-line"><meter id="voice-meter" min="0" max="100" value="0" aria-label="Microphone signal level"></meter><span id="voice-level">Not recording</span></div>
@@ -475,20 +486,22 @@
   <p id="voice-status" role="status"></p><div id="assistant-answer" aria-live="polite" hidden></div>
   <div class="event-editor-buttons"><button type="button" class="secondary" id="voice-close">Close</button><button type="button" class="primary" id="assistant-ask">Send</button></div>
 </dialog>
-<dialog id="converter-dialog" class="family-dialog" aria-labelledby="converter-title">
-  <h2 id="converter-title">Kitchen converter</h2>
+<dialog id="converter-dialog" class="family-dialog dialog-dismissible" aria-labelledby="converter-title">
+  <div class="dialog-header"><h2 id="converter-title">Kitchen converter</h2><button type="button" data-dialog-dismiss aria-label="Close pop-up" title="Close pop-up">×</button></div>
+
   <label>Measurement<select id="convert-kind"><option value="volume">Volume (US)</option><option value="mass">Weight</option><option value="temperature">Temperature</option></select></label>
   <label>Amount<input type="number" id="convert-amount" value="1" step="any"></label>
   <div class="form-cols"><label>From<select id="convert-from"></select></label><label>To<select id="convert-to"></select></label></div>
   <output id="convert-result" aria-live="polite"></output><p>Volume and weight are separate: cups to grams depends on the ingredient.</p>
   <form method="dialog"><button class="secondary">Close</button></form>
 </dialog>
-<dialog id="astronomy-dialog" class="family-dialog" aria-labelledby="astronomy-title">
-  <h2 id="astronomy-title">Space · Night sky</h2><div id="astronomy-details"></div>
+<dialog id="astronomy-dialog" class="family-dialog dialog-dismissible" aria-labelledby="astronomy-title">
+  <div class="dialog-header"><h2 id="astronomy-title">Space · Night sky</h2><button type="button" data-dialog-dismiss aria-label="Close pop-up" title="Close pop-up">×</button></div>
+  <div id="astronomy-details"></div>
   <form method="dialog"><button class="secondary">Close</button></form>
 </dialog>
-<dialog id="cooking-dialog" class="family-dialog" aria-labelledby="cooking-title">
-  <div class="cooking-header"><h2 id="cooking-title">Cooking</h2><button type="button" id="cooking-close" class="secondary">Exit</button></div>
+<dialog id="cooking-dialog" class="family-dialog dialog-dismissible" aria-labelledby="cooking-title">
+  <div class="dialog-header"><h2 id="cooking-title">Cooking</h2><button id="cooking-close" type="button" data-dialog-dismiss aria-label="Exit" title="Exit">×</button></div>
   <div id="cooking-progress"></div><p id="cooking-step"></p>
   <div class="cooking-controls"><button type="button" id="cooking-prev" class="secondary">Previous</button><button type="button" id="cooking-next" class="primary">Next step</button></div>
   <div class="cooking-controls"><button type="button" id="cooking-timer" class="secondary">Set timer</button><button type="button" id="cooking-voice" class="secondary">Assistant</button><button type="button" id="cooking-convert" class="secondary">Convert</button></div>
@@ -507,6 +520,7 @@
   <span class="frame-hint">Touch to return</span>
 </button>
 <div id="sleep" hidden></div>
+<script src="dialogs.js"></script>
 <script src="household.js"></script>
 <script src="google.js"></script>
 <script src="recipes.js"></script>

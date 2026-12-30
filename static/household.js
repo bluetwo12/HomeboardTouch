@@ -53,6 +53,7 @@ async function initHousehold() {
     $(id).addEventListener("change", previewAppearance));
   $("upload-background").addEventListener("click", uploadBackground);
   $("settings-form").addEventListener("submit", saveSettings);
+  initDialogDismissal();
   initGoogleEvents();
   initRecipes();
   initMeals();

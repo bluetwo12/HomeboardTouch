@@ -47,6 +47,20 @@ const assert=require('node:assert/strict');
   await page.getByRole('button',{name:'📚 Book Club',exact:true}).tap();
   await page.locator('#event-dialog').waitFor({state:'visible'});
   await page.getByRole('button',{name:'Close',exact:true}).tap();
+  // Every native pop-up has a consistent top close control. One backdrop tap
+  // is ignored, and two nearby taps dismiss without activating the dashboard.
+  await page.getByRole('button',{name:'📚 Book Club',exact:true}).tap();
+  const dialog=page.locator('#event-dialog');
+  await dialog.waitFor({state:'visible'});
+  await dialog.locator('[data-dialog-dismiss]').tap();
+  await dialog.waitFor({state:'hidden'});
+  await page.getByRole('button',{name:'📚 Book Club',exact:true}).tap();
+  const rect=await dialog.boundingBox();
+  const outsideY=Math.max(1,Math.floor(rect.y/2));
+  await page.touchscreen.tap(2,outsideY);
+  assert.equal(await dialog.isVisible(),true);
+  await page.touchscreen.tap(2,outsideY);
+  await dialog.waitFor({state:'hidden'});
   await page.getByRole('button',{name:'Agenda',exact:true}).tap();
   await page.locator('#agenda-list .agenda-event').waitFor();
   await page.getByRole('button',{name:'+ Event',exact:true}).tap();

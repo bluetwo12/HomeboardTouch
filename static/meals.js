@@ -50,7 +50,7 @@ function initMeals() {
   $("grocery-scan-dialog").addEventListener("close",clearGroceryPhoto);
   $("grocery-scan-dialog").addEventListener("cancel",e=>{if(groceryScanBusy)e.preventDefault();});
   $("walmart-close").onclick=()=>$("walmart-dialog").close();
-  $("walmart-dialog").addEventListener("cancel",e=>{if($("walmart-prepare").disabled) e.preventDefault();});
+  $("walmart-dialog").addEventListener("cancel",e=>{if($("walmart-close").disabled) e.preventDefault();});
   $("walmart-all").onclick=()=>selectWalmartItems(true);
   $("walmart-none").onclick=()=>selectWalmartItems(false);
   $("walmart-find").onclick=()=>findWalmartMatches();

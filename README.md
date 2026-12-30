@@ -215,6 +215,8 @@ activation are opt-in per browser session. A custom-trained ONNX wake model is
 needed for the exact phrase **Hey Homeboard**. See
 [Hands-free assistant setup](docs/HANDS-FREE.md).
 
+Pop-up windows have a sticky **×** close button, or double-tap/click the dimmed area outside the pop-up to dismiss it. Closing acts like Cancel, not Save; active protected operations must finish first.
+
 ## Raspberry Pi touchscreen
 
 A Raspberry Pi 5 (4 GB) with Raspberry Pi OS 64-bit Desktop, a touchscreen

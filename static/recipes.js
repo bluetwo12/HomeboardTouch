@@ -39,7 +39,6 @@ function initRecipes() {
   };
   $("recipe-import").addEventListener("cancel",e=>{if($("recipe-import-cancel").disabled)e.preventDefault();});
   $("recipe-import-cancel").onclick = () => $("recipe-import").close();
-  $("recipe-detail-close").onclick = () => $("recipe-detail").close();
   $("recipe-grocery").onclick = () => openRecipeGrocery(currentRecipe);
   $("recipe-grocery-cancel").onclick = () => $("recipe-grocery-dialog").close();
   $("recipe-grocery-dialog").addEventListener("cancel",e=>{if($("recipe-grocery-cancel").disabled) e.preventDefault();});
