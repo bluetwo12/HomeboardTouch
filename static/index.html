@@ -18,6 +18,7 @@
 <link rel="stylesheet" href="family.css">
 <link rel="stylesheet" href="extras.css">
 <link rel="stylesheet" href="dialogs.css">
+<link rel="stylesheet" href="keyboard.css">
 </head>
 <body>
 <div id="bg"><div id="weather-background" class="weather-backdrop" aria-hidden="true" hidden></div><div id="seasonal-background" class="seasonal-backdrop" aria-hidden="true" hidden></div></div>
@@ -185,6 +186,7 @@
       <div id="family-layout"></div><button type="button" class="primary" id="family-layout-save" disabled>Save layout</button>
       <p id="family-layout-status" role="status"></p>
     </section>
+    <section class="settings-section"><h2>Touchscreen on this device</h2><label class="check-line"><input type="checkbox" id="touch-keyboard-enabled"> Use built-in on-screen keyboard</label><p>This setting applies only to this browser.</p></section>
     <p id="settings-status" role="status"></p>
     <section id="wake-settings" class="settings-section" hidden>
       <h2>Hands-free assistant on this device</h2>
@@ -543,5 +545,6 @@
 <script src="extras.js"></script>
 <script src="wake.js"></script>
 <script src="app.js"></script>
+<script src="keyboard.js"></script>
 </body>
 </html>

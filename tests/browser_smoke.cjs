@@ -4,6 +4,37 @@ const assert=require('node:assert/strict');
  const base=process.env.HOMEBOARD_TEST_URL || 'http://127.0.0.1:18765';
  const executablePath=process.env.HOMEBOARD_BROWSER_EXECUTABLE || undefined;
  const browser=await chromium.launch({executablePath,headless:true});
+
+ // Kiosk login is usable entirely by touch; other profiles retain native input.
+ const kioskContext=await browser.newContext({viewport:{width:1280,height:720},hasTouch:true});
+ const kioskPage=await kioskContext.newPage();
+ await kioskPage.route('**/*',r=>r.request().url().startsWith(base+'/')?r.continue():r.abort());
+ await kioskPage.goto(base+'/?kiosk=1');
+ await kioskPage.locator('#password').tap();
+ const keys=kioskPage.locator('#touch-keyboard');
+ await keys.waitFor({state:'visible'});
+ await keys.getByRole('button',{name:'Shift',exact:true}).tap();
+ await keys.getByRole('button',{name:'B',exact:true}).tap();
+ assert.equal(await kioskPage.locator('#password').inputValue(),'B');
+ await keys.getByRole('button',{name:'Backspace',exact:true}).tap();
+ assert.equal(await kioskPage.locator('#password').inputValue(),'');
+ for (const ch of 'browser-test-password') await keys.getByRole('button',{name:ch,exact:true}).tap();
+ await keys.getByRole('button',{name:'Done',exact:true}).tap();
+ await kioskPage.getByRole('button',{name:'Sign in',exact:true}).tap();
+ await kioskPage.waitForURL('**/?kiosk=1');
+ await kioskPage.getByRole('button',{name:'Agenda',exact:true}).tap();
+ await kioskPage.getByRole('button',{name:'+ Event',exact:true}).tap();
+ await kioskPage.locator('#google-event-title').tap();
+ await keys.getByRole('button',{name:'a',exact:true}).tap();
+ assert.equal(await kioskPage.locator('#google-event-title').inputValue(),'a');
+ await keys.getByRole('button',{name:'Done',exact:true}).tap();
+ await kioskPage.locator('#google-event-dialog [data-dialog-dismiss]').tap();
+ await kioskPage.getByRole('button',{name:'Settings',exact:true}).tap();
+ await kioskPage.locator('#touch-keyboard-enabled').uncheck();
+ await kioskPage.reload();
+ await kioskPage.getByRole('button',{name:'Settings',exact:true}).tap();
+ assert.equal(await kioskPage.locator('#touch-keyboard-enabled').isChecked(),false);
+ await kioskContext.close();
  for(const [width,height] of [[1366,768],[390,844]]){
   const context=await browser.newContext({viewport:{width,height},hasTouch:true});
   const page=await context.newPage();

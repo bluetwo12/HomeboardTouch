@@ -813,7 +813,7 @@ class Handler(BaseHTTPRequestHandler):
                 if self.client_address[0] == "127.0.0.1":
                     _kiosk_seen = time.time()  # login screen also keeps the local watchdog alive
                 return self.send(200, self.session_view())
-            public = {"/login.html", "/login.js", "/household.css", "/manifest.webmanifest", "/sw.js",
+            public = {"/login.html", "/login.js", "/household.css", "/keyboard.css", "/keyboard.js", "/manifest.webmanifest", "/sw.js",
                       "/icons/homeboard-192.png", "/icons/homeboard-512.png"}
             local_watchdog = path == "/api/kiosk" and self.client_address[0] in ("127.0.0.1", "::1")
             if self.auth_enabled() and path not in public and not local_watchdog and not self.signed_in():

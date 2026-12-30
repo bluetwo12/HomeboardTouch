@@ -81,7 +81,7 @@ class HouseholdHTTP(unittest.TestCase):
         for path in ["/api/calendar", "/api/config", "/api/photos", "/api/settings", "/api/google", "/api/google/calendars?account=me", "/api/packages", "/api/weather", "/api/fitbit", "/api/spotify", "/auth/spotify", "/app.js", "/static/../config.json"]:
             with self.subTest(path=path):
                 self.assertEqual(self.request("GET", path)[0], 401)
-        for path in ["/login.html", "/login.js", "/household.css", "/manifest.webmanifest", "/sw.js", "/icons/homeboard-192.png"]:
+        for path in ["/login.html", "/login.js", "/household.css", "/keyboard.js", "/keyboard.css", "/manifest.webmanifest", "/sw.js", "/icons/homeboard-192.png"]:
             self.assertEqual(self.request("GET", path)[0], 200)
         self.assertEqual(self.request("POST", "/api/photos/upload", b"photo", {"Content-Type":"image/jpeg"})[0], 401)
         self.assertEqual(self.request("POST", "/api/settings", {}, JSON_HEADERS)[0], 401)
