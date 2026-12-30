@@ -28,7 +28,7 @@ requirements.
 | Meals and groceries | Weekly meal planning with calendar overlays, ingredient aggregation, shared grocery lists, direct recipe-to-list additions, handwritten shopping-list photo scanning, pantry exclusions and purchased checkmarks. |
 | Walmart shopping | Review product matches and quantities, remember item IDs, optionally find candidates with self-hosted SearXNG, and hand the matched list to Walmart's cart. Review the final cart before checkout. |
 | Kitchen tools | One device-local kitchen timer with sound and visible alerts, US volume/weight conversions and temperature conversions. |
-| Weather and Space | Open-Meteo forecasts, sunrise, current-condition animation, selectable NOAA/NWS radar and a Space view with lunar phases, seasons and estimated planet viewing opportunities. |
+| Weather and Space | Nearby NWS observations and US forecasts, Open-Meteo fallback and extended forecasts, sunrise, current-condition animation, selectable NOAA/NWS radar and a Space view with lunar phases, seasons and estimated planet viewing opportunities. |
 | Appearance | Light or dark themes, plain or photo backgrounds, live weather backgrounds, seasonal decorations that layer over the weather, configurable sidebar widgets and a 12/24-hour clock with full AM/PM labels. |
 | Photo frame | Local photo uploads, slideshow with time/date, or an animated weather screensaver. |
 | Cameras | Optional shortcut to an existing HTTPS Blue Iris website; view in an embedded panel when permitted or in a separate tab. Blue Iris retains its own sign-in, live feeds and alert playback. |

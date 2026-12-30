@@ -239,3 +239,14 @@ search engines. Search results do not verify prices, package counts, availabilit
 or fulfillment location. Check these on Walmart before checkout. Manual product
 links and numeric IDs still work without SearXNG. No Walmart affiliate API or
 direct Walmart scraping is used by this lookup.
+
+### Weather data source
+
+**Settings → Weather → Weather provider** defaults to Automatic: nearby NWS station
+observations (up to 90 minutes old) and available NWS day/night forecasts for US
+locations. Open-Meteo supplies fallback conditions, extended forecasts and solar
+times. The weather card lists its source, station ID and observation/model time;
+calendar weather tooltips identify the forecast source (NWS lows are overnight lows).
+Select Open-Meteo only for the original behavior. Existing latitude, longitude and
+temperature units are preserved. Weather is refreshed every five minutes; stations
+may report less frequently. No API key is required.

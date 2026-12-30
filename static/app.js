@@ -109,7 +109,7 @@ function renderWeatherScene(current) {
   const {kind,label,day} = weatherScene(current.weather_code,current.is_day);
   scene.dataset.kind = kind;
   scene.dataset.day = String(day);
-  $("weather-condition").textContent = label;
+  $("weather-condition").textContent = current.description || label;
 }
 
 function updateWeatherMotion() {
@@ -124,9 +124,27 @@ function refreshWeatherBackdrops() {
   $("frame-weather-info").hidden = !weatherFrame;
   if (weatherFrame) {
     const temperature = Number.isFinite(current?.temperature_2m) ? Math.round(current.temperature_2m)+"° · " : "";
-    $("frame-weather-info").textContent = temperature + weatherScene(current?.weather_code,current?.is_day).label;
+    $("frame-weather-info").textContent = temperature + (current?.description || weatherScene(current?.weather_code,current?.is_day).label);
   }
   if (activeView === "settings" && !$("settings-form").hidden) previewAppearance();
+}
+
+function weatherSourceLabel(data) {
+  const c = data.current || {};
+  const source = data.current_source || "Open-Meteo";
+  let stamp = "";
+  if (c.time) {
+    // Station times include an offset. Open-Meteo uses local wall-clock time.
+    const zoned = /(?:Z|[+-]\d\d:\d\d)$/.test(c.time);
+    const moment = new Date(zoned ? c.time : c.time.slice(0,16));
+    try {
+      if (!Number.isNaN(moment.getTime())) stamp = new Intl.DateTimeFormat(undefined,{
+        hour:"numeric",minute:"2-digit",...(zoned && data.timezone ? {timeZone:data.timezone} : {})
+      }).format(moment);
+    } catch (_) {}
+  }
+  return [source === "NWS" && c.station ? `NWS · ${c.station}` : source,
+    stamp && `As of ${stamp}`,data.weather_fallback && source==="Open-Meteo" && "Fallback"].filter(Boolean).join(" · ");
 }
 
 async function loadWeather(force) {
@@ -135,17 +153,24 @@ async function loadWeather(force) {
     if (!changed && !force) return;
     wx = data;
     const c = wx.current;
-    $("now-temp").textContent = `${Math.round(c.temperature_2m)}°`;
+    $("now-temp").textContent = Number.isFinite(c.temperature_2m) ? `${Math.round(c.temperature_2m)}°` : "--°";
     renderWeatherScene(c);
     refreshWeatherBackdrops();
-    $("feels").textContent = `Feels like ${Math.round(c.apparent_temperature)}`;
+    $("feels").textContent = Number.isFinite(c.apparent_temperature) ? `Feels like ${Math.round(c.apparent_temperature)}°` : "";
+    $("weather-source").textContent = weatherSourceLabel(wx);
+    $("weather-source").title = c.station_name || "Current weather data source";
     const today = wx.daily.time.indexOf(dateKey(new Date()));
-    if (today >= 0) {
-      const [h, m] = wx.daily.sunrise[today].slice(11, 16).split(":").map(Number);
+    const rise = wx.daily.sunrise[today];
+    $("sunrise").textContent = "--";
+    if (rise) {
+      const [h, m] = rise.slice(11, 16).split(":").map(Number);
       $("sunrise").textContent = fmtTime(new Date(2000, 0, 1, h, m));
     }
     renderCalendar();
-  } catch (e) { console.warn(e); }
+  } catch (e) {
+    $("weather-source").textContent = wx ? weatherSourceLabel(wx) + " · Update failed" : "Weather unavailable";
+    console.warn(e);
+  }
 }
 
 // ---------- calendar ----------
@@ -313,7 +338,8 @@ function renderCalendar() {
 
     const w = el("div", "wx");
     const fi = forecast[key];
-    if (fi != null && key >= todayKey) {
+    if (fi != null && key >= todayKey && Number.isFinite(wx.daily.temperature_2m_max[fi]) && Number.isFinite(wx.daily.temperature_2m_min[fi])) {
+      w.title = wx.daily.source?.[fi] === "NWS" ? "NWS forecast · daytime high / overnight low" : "Open-Meteo daily forecast";
       w.append(el("i", `wi ${wxIcon(wx.daily.weather_code[fi])}`),
         `${Math.round(wx.daily.temperature_2m_max[fi])}° ${Math.round(wx.daily.temperature_2m_min[fi])}°`);
     }
@@ -619,7 +645,7 @@ async function refreshDisplay() {
   setInterval(tick, 1000);
   setInterval(refreshDisplay, 60000);
   loadCalendar(); setInterval(loadCalendar, 5 * 60000);
-  loadWeather();  setInterval(loadWeather, 15 * 60000);
+  loadWeather();  setInterval(loadWeather, 5 * 60000);
   loadFitbit();   setInterval(whenAwake(loadFitbit), 5 * 60000);
   loadSpotify();  setInterval(whenAwake(loadSpotify), 10000);
   loadPackages(); setInterval(whenAwake(loadPackages), 5 * 60000);

@@ -57,7 +57,8 @@
   "weather": {
     "lat": 40.7128,
     "lon": -74.0060,
-    "units": "fahrenheit"
+    "units": "fahrenheit",
+    "provider": "auto"
   },
 
   "fitbit": {

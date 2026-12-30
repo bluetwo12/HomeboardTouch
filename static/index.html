@@ -81,6 +81,7 @@
         </div>
       </div>
       <div class="now-details"><span id="weather-condition"></span><span id="feels"></span><button type="button" id="radar-open" class="secondary" aria-haspopup="dialog">Radar</button></div>
+      <div id="weather-source" class="weather-source"></div>
     </div>
 
     <div id="astro" class="card">
@@ -240,6 +241,11 @@
         <legend>Display</legend>
         <label class="check-line"><input type="checkbox" id="setting-clock"> 24-hour clock</label>
         <label class="check-line"><input type="checkbox" id="setting-weather-animation"> Animate current weather</label>
+      </fieldset>
+      <fieldset>
+        <legend>Weather</legend>
+        <label>Weather provider<select id="setting-weather-provider"><option value="auto">Automatic (NWS in the US)</option><option value="nws">National Weather Service (with fallback)</option><option value="open_meteo">Open-Meteo only</option></select></label>
+        <p class="hint">NWS uses nearby station observations and local forecasts when available. Open-Meteo supplies extended forecasts and fallback conditions. Your configured coordinates stay unchanged.</p>
       </fieldset>
       <fieldset>
         <legend>Screensaver</legend>

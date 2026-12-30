@@ -1,6 +1,7 @@
 """Validate and expose only the household display preferences, never secrets."""
 import copy
 from urllib.parse import urlsplit
+from weather_data import PROVIDERS
 
 THEMES = ("legacy", "charcoal", "warm", "midnight", "black", "system")
 ACCENTS = ("default", "mint", "blue", "amber", "rose", "violet")
@@ -32,6 +33,7 @@ def preferences(config):
     display = config.get("display", {})
     calendar = config.get("calendar", {})
     return {
+        "weather_provider": config.get("weather", {}).get("provider", "auto"),
         "blue_iris_url": camera_url(config.get("blue_iris_url", "")),
         "appearance": {
             "theme": display.get("theme", "legacy"),
@@ -59,9 +61,11 @@ def update_preferences(config, data, backgrounds=()):
     """Return a new config with validated settings, preserving all integrations."""
     if isinstance(data,dict):
         existing=preferences(config)
-        data={**{k:existing[k] for k in ("seasonal_theme","seasonal_decorations","blue_iris_url") if k not in data},**data}
+        data={**{k:existing[k] for k in ("seasonal_theme","seasonal_decorations","blue_iris_url","weather_provider") if k not in data},**data}
     if not isinstance(data, dict) or set(data) != set(preferences(config)):
         raise ValueError("Invalid settings fields.")
+    if data["weather_provider"] not in PROVIDERS:
+        raise ValueError("Choose a supported weather provider.")
     if data["seasonal_theme"] not in ("off","auto","spring","summer","autumn","winter","halloween","christmas","newyear"):
         raise ValueError("Choose a supported seasonal theme.")
     if type(data["seasonal_decorations"]) is not bool:
@@ -123,6 +127,7 @@ def update_preferences(config, data, backgrounds=()):
         normalized.append({"emoji": emoji.strip(), "keywords": [k.strip() for k in keywords]})
 
     updated = copy.deepcopy(config)
+    updated.setdefault("weather", {})["provider"] = data["weather_provider"]
     updated["blue_iris_url"] = camera_url(data["blue_iris_url"])
     display = updated.setdefault("display", {})
     display.update(appearance)

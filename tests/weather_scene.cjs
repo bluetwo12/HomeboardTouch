@@ -32,3 +32,7 @@ assert.equal(nodes["weather-scene"].dataset.kind,"rain");
 run("cfg.animate_weather=true; updateWeatherMotion()");
 assert.equal(nodes["weather-scene"].dataset.animate,"true");
 console.log("Weather scene logic passed");
+run('renderWeatherScene({weather_code:0,is_day:1,description:"Fair"})');
+assert.equal(nodes["weather-condition"].textContent,"Fair");
+assert.equal(run('weatherSourceLabel({current_source:"NWS",timezone:"America/New_York",current:{station:"KUDG",time:"2026-12-30T18:15:00+00:00"}})').includes("NWS · KUDG"),true);
+assert.match(run('weatherSourceLabel({current_source:"Open-Meteo",weather_fallback:true,current:{time:"2026-12-30T13:00"}})'),/Fallback/);

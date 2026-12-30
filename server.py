@@ -1,6 +1,6 @@
 """Homeboard: a small self-hosted DAKboard-style wall display server.
 
-Serves static/ and a JSON API that proxies calendars (iCal), weather (Open-Meteo),
+Serves static/ and a JSON API that proxies calendars (iCal), weather (NWS / Open-Meteo),
 Fitbit steps (via the Google Health API), Spotify now-playing, and package deliveries
 found in Gmail (over IMAP). Run:  python server.py
 """
@@ -46,6 +46,7 @@ from family import FamilyStore
 import walmart_search
 import local_assistant
 import astronomy_data
+import weather_data
 from voice_audio import normalize_voice, FORMATS, MAX_BYTES
 from recipe_video import local_post
 import uuid
@@ -78,7 +79,7 @@ _oauth_states = {}
 
 # ---------- helpers ----------
 
-def http(url, method="GET", headers=None, data=None, form=None, body=None):
+def http(url, method="GET", headers=None, data=None, form=None, body=None, timeout=20):
     """Return (status, parsed JSON or text or None)."""
     if form is not None:
         data = urllib.parse.urlencode(form).encode()
@@ -90,7 +91,7 @@ def http(url, method="GET", headers=None, data=None, form=None, body=None):
     if method in ("PUT", "POST") and data is None:
         req.data = b""
     try:
-        with urllib.request.urlopen(req, timeout=20, context=SSL) as r:
+        with urllib.request.urlopen(req, timeout=timeout, context=SSL) as r:
             body = r.read()
             status = r.status
     except urllib.error.HTTPError as e:
@@ -195,18 +196,7 @@ def fetch_calendar(selected_month=None):
 # ---------- weather ----------
 
 def fetch_weather():
-    loc = CONFIG["weather"]
-    q = urllib.parse.urlencode({
-        "latitude": loc["lat"], "longitude": loc["lon"],
-        "current": "temperature_2m,apparent_temperature,weather_code,is_day",
-        "daily": "weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset",
-        "temperature_unit": loc.get("units", "fahrenheit"),
-        "timezone": "auto", "forecast_days": 16,
-    })
-    status, data = http("https://api.open-meteo.com/v1/forecast?" + q)
-    if status != 200:
-        raise RuntimeError(f"Open-Meteo HTTP {status}: {data}")
-    return data
+    return weather_data.fetch(CONFIG["weather"].copy(), http, cached)
 
 
 # ---------- OAuth (Fitbit + Spotify) ----------
@@ -928,7 +918,9 @@ class Handler(BaseHTTPRequestHandler):
                 key="astronomy:"+str(weather["lat"])+":"+str(weather["lon"])
                 return self.send(200,cached(key,15*60,lambda: astronomy_data.sky(weather)))
             if path == "/api/weather":
-                return self.send(200, cached("wx", 15 * 60, fetch_weather))
+                loc = CONFIG["weather"]
+                key = "wx:" + str((loc["lat"], loc["lon"], loc.get("units"), loc.get("provider", "auto")))
+                return self.send(200, cached(key, 5 * 60, fetch_weather))
             if path == "/api/fitbit":
                 if not FAMILY.widget_visible("steps"):
                     return self.send(200, {"disabled": True})
@@ -1149,6 +1141,9 @@ class Handler(BaseHTTPRequestHandler):
                     write_private_json(DATA_DIR / "config.json", updated)
                     CONFIG.update(updated)
                     invalidate_calendar()
+                    for key in list(_cache):
+                        if key.startswith("wx:"):
+                            _cache.pop(key, None)
                     return self.send(200, preferences(CONFIG))
             return self.legacy_post()
         except GoogleError as e:

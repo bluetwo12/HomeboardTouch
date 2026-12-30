@@ -248,6 +248,7 @@ async function loadSettings(version) {
     $("setting-clock").checked = data.clock_24h;
     $("setting-seasonal").value = data.seasonal_theme||"off";
     $("setting-seasonal-decorations").checked = data.seasonal_decorations!==false;
+    $("setting-weather-provider").value = data.weather_provider || "auto";
     $("setting-weather-animation").checked = data.animate_weather !== false;
     $("setting-dim").value = data.background_dim;
     const weather = weatherBackgroundOptions(data.weather_background);
@@ -282,6 +283,7 @@ async function saveSettings(event) {
     seasonal_theme:$("setting-seasonal").value,
     seasonal_decorations:$("setting-seasonal-decorations").checked,
     animate_weather:$("setting-weather-animation").checked,
+    weather_provider:$("setting-weather-provider").value,
     background_dim:Number($("setting-dim").value),
     weather_background:weatherFormOptions(),
     screensaver:{
@@ -306,6 +308,7 @@ async function saveSettings(event) {
     await requestJSON("/api/settings",{method:"POST",headers:writeHeaders(),body:JSON.stringify(data)});
     await refreshDisplay();
     await loadCalendar(true);
+    await loadWeather(true);
     $("save-status").textContent = "Settings saved.";
   } catch (e) { $("save-status").textContent = e.message; }
   finally { $("save-settings").disabled = false; }
