@@ -76,3 +76,48 @@ XDG_RUNTIME_DIR=/run/user/$(id -u) WAYLAND_DISPLAY=wayland-0 wtype -k F5
 Use [HANDS-FREE.md](HANDS-FREE.md) to install and test the separate local
 microphone helper. Audio playback and hardware behavior must be verified on
 the installed Pi. Tap the photo/weather screensaver to return to the dashboard.
+
+## Typing into embedded Blue Iris
+
+The normal Homeboard keyboard cannot access inputs inside another origin's
+iframe. For the dedicated Pi only, the optional camera keyboard helper uses
+Wayland's `wtype` to type literal text. It requires a separate private pairing
+key and does not require the microphone helper or any Python packages.
+The text is masked, immediately cleared from the editor, never logged or sent
+to the Homeboard server, and sent only to a loopback-only service on the Pi.
+Never expose port 8766 to the LAN, public internet or a reverse proxy.
+
+On the Pi, use the repository checkout (replace the path if different):
+
+```sh
+sudo apt install -y wtype
+cd ~/homeboardtouch-wake
+git pull --ff-only origin development
+bash pi/install-camera-keyboard.sh https://homeboard.example
+```
+
+Change the origin to your exact dashboard HTTPS address before installing.
+If Wayland is not `wayland-0`, use the verified socket name. The service runs
+as the same non-root user as Chromium. The `camera-key` file is separate from
+the wake-word key and must remain private.
+
+Open Cameras → View here → Keyboard. Tap the pairing key field and, through
+SSH, enter the key locally without printing it:
+
+```sh
+tr -d '\n' < ~/.config/homeboard/camera-key | XDG_RUNTIME_DIR=/run/user/$(id -u) WAYLAND_DISPLAY=wayland-0 wtype -
+```
+
+Tap Connect keyboard; approve the browser's loopback/local network permission
+if prompted. Enter the username or password into the masked Homeboard text
+field, tap Type into cameras, then tap the exact intended Blue Iris field in
+the five-second countdown. Typing cancels if the iframe is not focused, the
+camera is closed or the page becomes hidden. Do not switch windows while text
+is being sent; the local helper types into the foreground field, not into a
+known DOM input. It cannot verify which input you select inside Blue Iris.
+It sends literal printable characters only (no Enter, Tab or form submission).
+Tap the Blue Iris sign-in button yourself. Pairing lasts only for the page.
+This is an opt-in alternative to typing credentials directly with a physical
+keyboard; it cannot operate a third-party page opened in another tab.
+
+Disable the helper any time: `systemctl --user disable --now homeboard-camera-keyboard`.

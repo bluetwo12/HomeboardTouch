@@ -63,6 +63,7 @@ async function initHousehold() {
   initExtras();
   initWake();
   initCameraShortcut();
+  initCameraKeyboard();
   refreshGoogleStatus().catch(console.warn);
   const view = new URLSearchParams(location.search).get("view");
   selectView(location.hash.startsWith("#recipe-import=") || view === "recipes" ? "recipes" : view === "settings" ? "settings" : "calendar");
@@ -408,6 +409,7 @@ function stopCameraEmbed() {
   frame.hidden = true;
   frame.removeAttribute("src");
   $("camera-embed").textContent = "View here";
+  if (typeof cancelCameraTyping === "function") cancelCameraTyping();
 }
 function initCameraShortcut() {
   $("camera-embed").onclick = () => {
@@ -417,6 +419,7 @@ function initCameraShortcut() {
     frame.src = cameraShortcut;
     frame.hidden = false;
     $("camera-embed").textContent = "Close view";
+    if (typeof cameraKeyboardShowControls === "function") cameraKeyboardShowControls();
   };
   document.addEventListener("visibilitychange", () => { if(document.hidden) stopCameraEmbed(); });
   window.addEventListener("pagehide", stopCameraEmbed);

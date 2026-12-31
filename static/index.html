@@ -169,9 +169,23 @@
   <section id="cameras-view" class="household-view" hidden>
     <header class="view-header"><h1>Cameras</h1><div class="camera-actions">
       <button type="button" class="secondary" id="camera-embed">View here</button>
+      <button type="button" class="secondary" id="camera-keyboard-open" hidden>Keyboard</button>
       <a id="camera-external" class="primary" target="_blank" rel="noopener noreferrer">Open Blue Iris ↗</a>
     </div></header>
     <p id="camera-hint" role="status">View your existing Blue Iris website. If it cannot display inside this page, open it in a separate tab.</p>
+    <section id="camera-keyboard-panel" class="settings-section" hidden>
+      <div id="camera-keyboard-pair">
+        <label>Pi keyboard pairing key<input type="password" id="camera-keyboard-key" autocomplete="off" maxlength="128"></label>
+        <button type="button" class="primary" id="camera-keyboard-connect">Connect keyboard</button>
+      </div>
+      <div id="camera-keyboard-entry" hidden>
+        <label>Text to type (hidden)<input id="camera-keyboard-text" type="password" autocomplete="off" maxlength="256"></label>
+        <p>Enter text with the HomeBoardTouch keyboard, then tap Type into cameras. You have five seconds to tap the desired Blue Iris field.</p>
+        <button type="button" class="primary" id="camera-keyboard-send">Type into cameras</button>
+      </div>
+      <button type="button" class="secondary" id="camera-keyboard-hide">Close keyboard</button>
+    </section>
+    <div class="camera-actions"><p id="camera-keyboard-status" role="status" aria-live="polite"></p><button type="button" class="secondary" id="camera-keyboard-cancel" hidden>Cancel typing</button></div>
     <iframe id="camera-frame" title="Blue Iris cameras" referrerpolicy="no-referrer" sandbox="allow-scripts allow-same-origin allow-forms allow-presentation" allow="fullscreen" hidden></iframe>
   </section>
   <section id="settings-view" class="household-view" hidden>
@@ -544,6 +558,7 @@
 <script src="family.js"></script>
 <script src="extras.js"></script>
 <script src="wake.js"></script>
+<script src="camera-keyboard.js"></script>
 <script src="app.js"></script>
 <script src="keyboard.js"></script>
 </body>
