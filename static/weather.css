@@ -1,0 +1,96 @@
+/* Local CSS-only current-weather artwork. No video, font, canvas or extra requests. */
+.now-row { justify-content:space-between; min-width:0; }
+.now-details { display:flex; flex-wrap:wrap; align-items:baseline; column-gap:.55rem; row-gap:.1rem; }
+#weather-condition { font-size:clamp(12px,1vw,16px); font-weight:500; }
+#feels { color:var(--muted); }
+.weather-source { font-size:clamp(10px,.85vw,13px); color:var(--muted); margin-top:.35rem; overflow-wrap:anywhere; }
+#weather-scene {
+  position:relative; flex:0 0 auto; width:clamp(53px,6vw,96px);
+  aspect-ratio:1.3; font-size:clamp(53px,6vw,96px); overflow:hidden;
+  isolation:isolate; pointer-events:none;
+  --cloud:#94a6b7; --cloud-front:#d5e0e8; --rain:#58a7e6; --snow:#c4daee;
+}
+#weather-scene span, #weather-scene i, #weather-scene span::before, #weather-scene span::after {
+  box-sizing:border-box; position:absolute; display:none;
+}
+#weather-scene[data-day="false"] { --cloud:#74869f; --cloud-front:#aabbd0; --rain:#73b8f0; }
+.wx-sun {
+  width:40%; aspect-ratio:1; left:30%; top:21%; border-radius:50%;
+  background:#f6c456; box-shadow:0 0 0 .045em #f6c45644;
+  animation:wx-sun-breathe 4.8s ease-in-out infinite alternate;
+}
+#weather-scene .wx-sun::before {
+  display:block; content:""; inset:-32%; background:#efb547;
+  clip-path:polygon(50% 0,56% 18%,85% 7%,80% 30%,100% 50%,80% 57%,92% 86%,66% 80%,50% 100%,44% 82%,15% 93%,20% 70%,0 50%,20% 43%,8% 14%,34% 20%);
+  z-index:-1; animation:wx-spin 28s linear infinite;
+}
+.wx-moon {
+  width:41%; aspect-ratio:1; left:28%; top:17%; border-radius:50%;
+  box-shadow:inset .115em -.055em #d1dff1; animation:wx-moon-drift 6s ease-in-out infinite alternate;
+}
+.wx-stars { left:68%; top:18%; width:.035em; height:.035em; border-radius:50%; background:#d1dff1; box-shadow:-.39em .28em #a8bed5,.13em .22em #d1dff1; animation:wx-stars 5s ease-in-out infinite alternate; }
+.wx-cloud { width:65%; height:25%; border-radius:100px; background:var(--cloud-front); top:42%; left:18%; }
+#weather-scene .wx-cloud::before, #weather-scene .wx-cloud::after {
+  display:block; content:""; border-radius:50%; background:inherit;
+}
+.wx-cloud::before { width:44%; aspect-ratio:1; top:-85%; left:16%; }
+.wx-cloud::after { width:34%; aspect-ratio:1; top:-48%; right:13%; }
+.wx-cloud-back { width:51%; top:30%; left:10%; background:var(--cloud); opacity:.84; animation:wx-cloud-drift 7s ease-in-out infinite alternate-reverse; }
+.wx-cloud-front { animation:wx-cloud-drift 5s ease-in-out infinite alternate; }
+.wx-precip { inset:63% 18% 1%; overflow:hidden; }
+#weather-scene .wx-precip i { display:block; width:.025em; height:.13em; border-radius:1em; background:var(--rain); top:5%; left:12%; animation:wx-rain 1.2s linear infinite; }
+#weather-scene .wx-precip i:nth-child(2) { left:36%; animation-delay:-.65s; top:28%; }
+#weather-scene .wx-precip i:nth-child(3) { left:60%; animation-delay:-.26s; }
+#weather-scene .wx-precip i:nth-child(4) { left:84%; animation-delay:-.85s; top:22%; }
+#weather-scene[data-kind="drizzle"] .wx-precip i { height:.07em; animation-duration:1.8s; }
+#weather-scene:is([data-kind="snow"],[data-kind="ice"]) .wx-precip i { width:.05em; height:.05em; border-radius:50%; background:var(--snow); box-shadow:0 0 0 1px #879eb244; animation-name:wx-snow; animation-duration:3s; }
+#weather-scene[data-kind="ice"] .wx-precip i { border-radius:1px; background:#8ac6e8; animation-duration:1.5s; }
+.wx-fog { inset:64% 12% 9%; }
+#weather-scene .wx-fog i { display:block; width:84%; height:.027em; border-radius:1em; left:8%; background:var(--cloud); animation:wx-fog 6s ease-in-out infinite alternate; }
+#weather-scene .wx-fog i:nth-child(2) { top:38%; left:0; animation-direction:alternate-reverse; }
+#weather-scene .wx-fog i:nth-child(3) { top:76%; left:15%; width:70%; animation-delay:-2s; }
+.wx-bolt { width:20%; height:37%; left:42%; top:43%; background:#f0c25e; clip-path:polygon(45% 0,100% 0,64% 39%,92% 39%,20% 100%,39% 51%,0 51%); }
+#weather-scene[data-kind="storm"] .wx-cloud-front { background:#8394ad; }
+#weather-scene[data-kind="storm"] .wx-bolt { display:block; }
+#weather-scene:is([data-kind="clear"],[data-kind="partly"])[data-day="true"] .wx-sun,
+#weather-scene:is([data-kind="clear"],[data-kind="partly"])[data-day="false"] :is(.wx-moon,.wx-stars),
+#weather-scene:is([data-kind="partly"],[data-kind="cloudy"],[data-kind="fog"],[data-kind="drizzle"],[data-kind="rain"],[data-kind="ice"],[data-kind="snow"],[data-kind="storm"]) .wx-cloud-front,
+#weather-scene:is([data-kind="cloudy"],[data-kind="rain"],[data-kind="snow"],[data-kind="storm"],[data-kind="ice"]) .wx-cloud-back,
+#weather-scene:is([data-kind="rain"],[data-kind="drizzle"],[data-kind="ice"],[data-kind="snow"],[data-kind="storm"]) .wx-precip,
+#weather-scene[data-kind="fog"] .wx-fog { display:block; }
+#weather-scene[data-kind="partly"] :is(.wx-sun,.wx-moon) { left:13%; top:10%; }
+#weather-scene[data-kind="partly"] .wx-cloud-front { left:34%; top:53%; width:57%; }
+#weather-scene[data-kind="unknown"] { visibility:hidden; }
+@keyframes wx-spin { to { transform:rotate(360deg); } }
+@keyframes wx-sun-breathe { to { transform:scale(1.08); } }
+@keyframes wx-moon-drift { to { transform:translateY(-.025em) rotate(-4deg); } }
+@keyframes wx-stars { to { opacity:.58; } }
+@keyframes wx-cloud-drift { to { transform:translateX(.045em); } }
+@keyframes wx-rain { from { transform:translate(.025em,-.035em) rotate(12deg); opacity:.8; } to { transform:translate(-.045em,.22em) rotate(12deg); opacity:.2; } }
+@keyframes wx-snow { from { transform:translate(-.025em,-.025em); opacity:.85; } to { transform:translate(.035em,.23em); opacity:.38; } }
+@keyframes wx-fog { to { transform:translateX(.055em); opacity:.65; } }
+/* Stop motion without changing the condition artwork or the weather data. */
+#weather-scene[data-animate="false"] *,
+#weather-scene[data-animate="false"] *::before,
+#weather-scene[data-animate="false"] *::after,
+body:is(.weather-paused-frame,.weather-paused-sleep) #weather-scene *,
+body:is(.weather-paused-frame,.weather-paused-sleep) #weather-scene *::before { animation:none !important; }
+@media(prefers-reduced-motion:reduce) {
+  #weather-scene *, #weather-scene *::before, #weather-scene *::after { animation:none !important; }
+}
+@media(max-width:700px) {
+  #weather-scene { width:clamp(48px,16vw,74px); font-size:clamp(48px,16vw,74px); }
+}
+
+/* Radar stays inside the existing weather widget and uses a touch-friendly dialog. */
+#radar-open { margin-left:auto; padding:5px 10px; min-height:44px; font-size:13px; }
+#weather-radar-dialog { width:min(94vw,920px); max-height:92dvh; }
+.radar-toolbar,.radar-controls,.radar-footer { display:flex; gap:10px; flex-wrap:wrap; align-items:center; justify-content:space-between; }
+.radar-toolbar h2 { margin:0; }
+.radar-controls { justify-content:flex-start; align-items:flex-end; }
+.radar-controls label { flex:1 1 180px; margin:0 !important; }
+#radar-animation[aria-pressed="true"] { background:var(--hh-accent); color:var(--hh-bg); }
+#radar-image { display:block; width:100%; max-height:64dvh; object-fit:contain; margin:14px 0; background:#eef2f4; border-radius:8px; }
+#radar-image[hidden] { display:none; }
+#radar-status,.radar-footer { font-size:14px; color:var(--hh-muted); }
+.radar-footer a { color:var(--hh-ink); padding:12px 0; }

@@ -1,0 +1,11 @@
+services:
+  homeboard:
+    build: .
+    image: homeboardtouch:main
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      TZ: America/New_York
+    volumes:
+      - ./data:/data

@@ -1,0 +1,35 @@
+{
+  "id": "/",
+  "name": "HomeboardTouch",
+  "short_name": "Homeboard",
+  "description": "Your family's calendar and household dashboard",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#12251f",
+  "theme_color": "#12251f",
+  "icons": [
+    {
+      "src": "/icons/homeboard-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/homeboard-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ],
+  "share_target": {
+    "action": "/share-recipe",
+    "method": "GET",
+    "enctype": "application/x-www-form-urlencoded",
+    "params": {
+      "title": "title",
+      "text": "text",
+      "url": "url"
+    }
+  }
+}

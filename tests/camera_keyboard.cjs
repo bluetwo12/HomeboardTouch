@@ -1,0 +1,40 @@
+const assert=require("node:assert/strict"),fs=require("node:fs"),vm=require("node:vm");
+const source=fs.readFileSync(require("node:path").join(__dirname,"../static/camera-keyboard.js"),"utf8");
+const nodes={},calls=[],timers=[];
+const get=id=>nodes[id] ||= {hidden:false,value:"",disabled:false,textContent:""};
+const document={hidden:false,activeElement:null,hasFocus:()=>true};
+const context=vm.createContext({document,sessionInfo:{authenticated:true},IS_KIOSK:true,activeView:"cameras",asleep:false,$:get,
+  setTimeout(fn){timers.push(fn);return fn;},clearTimeout(fn){const i=timers.indexOf(fn);if(i>=0)timers.splice(i,1);},
+  AbortSignal,fetch:async(url,opts)=>{calls.push({url,opts});return {ok:true,json:async()=>url.endsWith("/check")?{ready:true}:{typed:true}};}});
+vm.runInContext(source,context);
+const run=code=>vm.runInContext(code,context);
+(async()=>{
+  run("initCameraKeyboard()");
+  get("camera-keyboard-key").value="local-test-key-123456789012345";
+  await run("pairCameraKeyboard()");
+  assert.equal(calls.length,1);
+  assert.equal(get("camera-keyboard-key").value,"");
+  get("camera-keyboard-text").value="private";
+  run("scheduleCameraTyping()");
+  assert.equal(get("camera-keyboard-text").value,"");
+  while(timers.length)timers.shift()();
+  assert.equal(calls.length,1,"unfocused camera must not receive text");
+  get("camera-keyboard-text").value="hello";
+  run("scheduleCameraTyping()");
+  document.activeElement=get("camera-frame");
+  while(timers.length)timers.shift()();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(calls.length,2);
+  assert.equal(calls[1].url,"http://127.0.0.1:8766/type");
+  assert.deepEqual(JSON.parse(calls[1].opts.body),{text:"hello"});
+  assert.equal(calls[1].opts.credentials,"omit");
+  get("camera-keyboard-text").value="cancel me";
+  run("scheduleCameraTyping(); cancelCameraTyping()");
+  while(timers.length)timers.shift()();
+  assert.equal(calls.length,2);
+  context.activeView="calendar";
+  get("camera-keyboard-text").value="wrong view";
+  run("scheduleCameraTyping()");
+  assert.equal(calls.length,2);
+  console.log("Camera keyboard focus guard, loopback pairing and cancellation passed");
+})().catch(e=>{console.error(e);process.exitCode=1;});

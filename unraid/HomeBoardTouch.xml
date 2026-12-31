@@ -1,0 +1,24 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>homeboardtouch</Name>
+  <Repository>homeboardtouch:main</Repository>
+  <Registry/>
+  <Network>bridge</Network>
+  <MyIP/>
+  <Shell>sh</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/bluetwo12/HomeboardTouch/issues</Support>
+  <Project>https://github.com/bluetwo12/HomeboardTouch</Project>
+  <Overview>Self-hosted touchscreen family organizer with calendars, meals, groceries, recipes, chores, photos and optional local AI.</Overview>
+  <Category>Productivity:</Category>
+  <WebUI>http://[IP]:[PORT:8080]/</WebUI>
+  <Icon>https://raw.githubusercontent.com/bluetwo12/HomeboardTouch/main/static/icons/homeboard-192.png</Icon>
+  <ExtraParams>--user 1000:1000 --restart unless-stopped</ExtraParams>
+  <PostArgs/>
+  <CPUset/>
+  <DateInstalled/>
+  <Description>Build the local homeboardtouch:main image from GitHub before installing. For secure-cookie sign-in, set WebUI to your trusted HTTPS HomeBoardTouch address.</Description>
+  <Config Name="WebUI Port" Target="8080" Default="8098" Mode="tcp" Description="Host port for HomeBoardTouch" Type="Port" Display="always" Required="true" Mask="false">8098</Config>
+  <Config Name="Persistent data" Target="/data" Default="/mnt/user/appdata/homeboardtouch/data" Mode="rw" Description="Existing private data directory; do not overwrite or reset it" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/homeboardtouch/data</Config>
+  <Config Name="Timezone" Target="TZ" Default="America/New_York" Mode="" Description="IANA timezone for the server" Type="Variable" Display="always" Required="true" Mask="false">America/New_York</Config>
+</Container>

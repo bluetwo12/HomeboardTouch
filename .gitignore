@@ -12,3 +12,16 @@ __pycache__/
 
 # Logs
 *.log
+
+# Private household data
+/photos/
+/data/
+household-auth.json
+household-sessions.sqlite3*
+.homeboard-*
+node_modules/
+
+google-calendar.json
+
+recipes.sqlite3*
+recipe-photos/

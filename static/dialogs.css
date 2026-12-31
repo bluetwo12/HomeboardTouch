@@ -1,0 +1,56 @@
+/* One sticky title bar and 44px dismiss target on every native dialog. */
+dialog.dialog-dismissible,
+#event-dialog.dialog-dismissible,
+#google-event-dialog.dialog-dismissible {
+  --dialog-pad:20px;
+  box-sizing:border-box;
+  padding:var(--dialog-pad);
+  max-height:92dvh;
+  overflow:auto;
+  scroll-padding-top:76px;
+  touch-action:manipulation;
+}
+dialog.dialog-dismissible::backdrop { touch-action:manipulation; }
+dialog.dialog-dismissible .dialog-header {
+  position:sticky;
+  top:0;
+  z-index:3;
+  display:flex;
+  align-items:flex-start;
+  justify-content:space-between;
+  gap:12px;
+  margin:calc(-1 * var(--dialog-pad)) calc(-1 * var(--dialog-pad)) 12px;
+  padding:10px var(--dialog-pad);
+  background:inherit;
+  background-clip:padding-box;
+  border-bottom:1px solid var(--hh-line);
+}
+dialog.dialog-dismissible .dialog-header h2 {
+  flex:1;
+  min-width:0;
+  margin:10px 0;
+  overflow-wrap:anywhere;
+}
+dialog.dialog-dismissible .dialog-header > [data-dialog-dismiss] {
+  flex:0 0 44px;
+  margin-left:auto;
+  width:44px;
+  height:44px;
+  min-height:44px;
+  padding:0;
+  display:grid;
+  place-items:center;
+  font:400 30px/1 system-ui,sans-serif;
+  color:inherit;
+  background:transparent;
+  border:1px solid var(--hh-line);
+  border-radius:9px;
+  cursor:pointer;
+  touch-action:manipulation;
+}
+dialog.dialog-dismissible .dialog-header > [data-dialog-dismiss]:hover { background:var(--hh-bg); }
+dialog.dialog-dismissible .dialog-header > [data-dialog-dismiss]:focus-visible { outline:3px solid var(--hh-accent); outline-offset:2px; }
+dialog.dialog-dismissible .dialog-header > [data-dialog-dismiss]:disabled { opacity:.45; cursor:wait; }
+@media(max-width:700px) {
+  dialog.dialog-dismissible,#event-dialog.dialog-dismissible,#google-event-dialog.dialog-dismissible { --dialog-pad:14px; }
+}

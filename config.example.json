@@ -1,16 +1,37 @@
 {
   "port": 8080,
+  "auth": { "enabled": false, "secure_cookie": true },
 
   "display": {
     "background": "backgrounds/background-1366.jpg",
+    "theme": "charcoal",
+    "accent": "default",
+    "seasonal_theme": "off",
+    "seasonal_decorations": true,
+    "background_mode": "plain",
     "clock_24h": true,
-    "background_dim": 0.15
+    "calendar_return_minutes": 3,
+    "animate_weather": true,
+    "background_dim": 0.15,
+    "weather_background": { "intensity": "subtle", "speed": "slow", "day_night": true, "palette": "light" },
+    "screensaver": { "mode": "photos", "enabled": false, "idle_seconds": 120, "photo_seconds": 20 }
   },
 
   "calendar": {
+    "view_mode": "month",
+    "deduplicate": true,
+    "fun_holidays": true,
     "weeks": 4,
     "week_start": "sunday",
     "refresh_minutes": 10,
+    "emoji_rules": [
+      { "emoji": "📚", "keywords": ["book club", "bookclub"] },
+      { "emoji": "🎂", "keywords": ["birthday"] },
+      { "emoji": "🦷", "keywords": ["dentist"] },
+      { "emoji": "✈️", "keywords": ["flight", "airport"] },
+      { "emoji": "🏌️", "keywords": ["golf"] },
+      { "emoji": "🩺", "keywords": ["doctor", "checkup"] }
+    ],
     "feeds": [
       { "name": "Me",       "color": "#d50000", "url": "https://calendar.google.com/calendar/ical/YOUR_ID/private-XXXX/basic.ics" },
       { "name": "Family",   "color": "#33b679", "url": "webcal://p01-caldav.icloud.com/published/2/XXXX" },
@@ -18,10 +39,27 @@
     ]
   },
 
+  "google_calendar": {
+    "client_id": "",
+    "client_secret": "",
+    "redirect_uri": "http://127.0.0.1:8080/auth/google/calendar/callback",
+    "accounts": [
+      { "id": "me", "name": "Me", "color": "#367bc3" },
+      { "id": "partner", "name": "Partner", "color": "#c65e89" }
+    ]
+  },
+
+  "blue_iris_url": "",
+  "recipe_import": { "youtube_api_key": "" },
+  "walmart_search": { "searxng_url": "" },
+  "recipe_ai": { "ollama_url": "", "model": "", "asr_url": "" },
+  "assistant_ai": { "model": "", "asr_model": "whisper-1", "asr_language": "en", "tts_url": "", "tts_model": "speaches-ai/Kokoro-82M-v1.0-ONNX", "tts_voice": "af_heart" },
+
   "weather": {
     "lat": 40.7128,
     "lon": -74.0060,
-    "units": "fahrenheit"
+    "units": "fahrenheit",
+    "provider": "auto"
   },
 
   "fitbit": {

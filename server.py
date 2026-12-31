@@ -1,6 +1,6 @@
 """Homeboard: a small self-hosted DAKboard-style wall display server.
 
-Serves static/ and a JSON API that proxies calendars (iCal), weather (Open-Meteo),
+Serves static/ and a JSON API that proxies calendars (iCal), weather (NWS / Open-Meteo),
 Fitbit steps (via the Google Health API), Spotify now-playing, and package deliveries
 found in Gmail (over IMAP). Run:  python server.py
 """
@@ -8,8 +8,10 @@ import email
 import email.policy
 import email.utils
 import imaplib
+import hmac
 import json
 import mimetypes
+import os
 import re
 import secrets
 import ssl
@@ -17,11 +19,13 @@ import subprocess
 import sys
 import threading
 import time
+import tempfile
 import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import date, datetime, timedelta
 from html.parser import HTMLParser
+from http.cookies import SimpleCookie, CookieError
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -29,23 +33,56 @@ import certifi
 import icalendar
 import recurring_ical_events
 
+from homeboard_features import MAX_PHOTO_BYTES, PHOTO_TYPES, event_emoji, photo_file, photo_urls, calendar_window, parse_calendar_month, deduplicate_calendar_events
+from household_auth import COOKIE, SESSION_SECONDS, HouseholdAuth, write_private_json
+from household_settings import preferences, update_preferences, camera_url
+from photo_upload import store_photo
+from google_calendar import GoogleCalendar, GoogleError
+from recipes import RecipeStore, import_url
+from recipe_video import VideoJobs, MAX_VIDEO
+from recipe_links import first_url, import_link, platform
+from meal_planning import MealStore, day
+from family import FamilyStore
+import walmart_search
+import local_assistant
+import astronomy_data
+import weather_data
+from fun_holidays import holiday_events
+from voice_audio import normalize_voice, FORMATS, MAX_BYTES
+from recipe_video import local_post
+import uuid
+
 ROOT = Path(__file__).parent
 STATIC = ROOT / "static"
-CONFIG = json.loads((ROOT / "config.json").read_text(encoding="utf-8-sig"))  # -sig: tolerate Notepad's BOM
-TOKENS_FILE = ROOT / "tokens.json"
+DATA_DIR = Path(os.environ.get("HOMEBOARD_DATA_DIR", str(ROOT))).resolve()
+CONFIG = json.loads((DATA_DIR / "config.json").read_text(encoding="utf-8-sig"))  # -sig: tolerate Notepad's BOM
+AUTH = HouseholdAuth(DATA_DIR)
+TOKENS_FILE = DATA_DIR / "tokens.json"
+PHOTOS_DIR = DATA_DIR / "photos"
+HOLIDAY_ART_DIR = DATA_DIR / "holiday-art"
+LEIF_ART = "leif-erikson.jpg"
+RECIPES = RecipeStore(DATA_DIR)
+MEALS = MealStore(RECIPES)
+FAMILY = FamilyStore(DATA_DIR, CONFIG.get("display", {}))
+_voice_slot = threading.BoundedSemaphore(1)
+_assistant_slot = threading.BoundedSemaphore(1)
+_speech_slot = threading.BoundedSemaphore(1)
+VIDEO = VideoJobs(CONFIG.get("recipe_ai", {}))
 PORT = CONFIG.get("port", 8080)
 REDIRECT = "http://127.0.0.1:{port}/auth/{svc}/callback"
 SSL = ssl.create_default_context(cafile=certifi.where())  # OS cert stores can carry stale roots
 
 _lock = threading.Lock()
 _refresh_lock = threading.Lock()
+_settings_lock = threading.Lock()
+_upload_slot = threading.BoundedSemaphore(1)
 _cache = {}
 _oauth_states = {}
 
 
 # ---------- helpers ----------
 
-def http(url, method="GET", headers=None, data=None, form=None, body=None):
+def http(url, method="GET", headers=None, data=None, form=None, body=None, timeout=20):
     """Return (status, parsed JSON or text or None)."""
     if form is not None:
         data = urllib.parse.urlencode(form).encode()
@@ -57,7 +94,7 @@ def http(url, method="GET", headers=None, data=None, form=None, body=None):
     if method in ("PUT", "POST") and data is None:
         req.data = b""
     try:
-        with urllib.request.urlopen(req, timeout=20, context=SSL) as r:
+        with urllib.request.urlopen(req, timeout=timeout, context=SSL) as r:
             body = r.read()
             status = r.status
     except urllib.error.HTTPError as e:
@@ -92,6 +129,9 @@ def save_token(svc, tok):
         TOKENS_FILE.write_text(json.dumps(tokens, indent=2), encoding="utf-8")
 
 
+GOOGLE = GoogleCalendar(DATA_DIR, CONFIG.get("google_calendar", {}), lambda *a, **kw: http(*a, **kw))
+
+
 # ---------- calendar ----------
 
 def to_local(v):
@@ -101,12 +141,16 @@ def to_local(v):
     return datetime(v.year, v.month, v.day).astimezone(), True
 
 
-def fetch_calendar():
+def invalidate_calendar():
+    for key in list(_cache):
+        if key == "cal" or key.startswith("cal:"):
+            _cache.pop(key, None)
+
+
+def fetch_calendar(selected_month=None):
     cfg = CONFIG["calendar"]
     today = date.today()
-    start_of_week = 6 if cfg.get("week_start", "sunday") == "sunday" else 0
-    first = today - timedelta(days=(today.weekday() - start_of_week) % 7)
-    last = first + timedelta(days=7 * cfg.get("weeks", 4))
+    first, weeks, month, last = calendar_window(today, cfg, selected_month)
     events, errors = [], []
     for feed in cfg["feeds"]:
         url = feed["url"].replace("webcal://", "https://", 1)
@@ -123,34 +167,41 @@ def fetch_calendar():
                     end = start + ev["DURATION"].dt
                 else:
                     end = start + (timedelta(days=1) if all_day else timedelta(0))
+                title = str(ev.get("SUMMARY", "(no title)"))
                 events.append({
-                    "title": str(ev.get("SUMMARY", "(no title)")),
+                    "title": title,
+                    "calendar": feed.get("name", ""),
+                    "emoji": event_emoji(title, cfg.get("emoji_rules", [])),
+                    **({"startDate": start.date().isoformat(), "endDate": end.date().isoformat()} if all_day else {}),
                     "start": start.isoformat(),
                     "end": end.isoformat(),
                     "allDay": all_day,
                     "color": feed.get("color", "#d50000"),
                 })
         except Exception as e:  # one bad feed shouldn't blank the board
-            errors.append(f"{feed.get('name', url)}: {e}")
+            errors.append(f"{feed.get('name') or 'Calendar'}: feed could not be loaded ({type(e).__name__})")
+    if CONFIG.get("auth", {}).get("enabled"):
+        try:
+            google_events, google_errors = GOOGLE.events(first, last)
+            for event in google_events:
+                event["emoji"] = event_emoji(event["title"], cfg.get("emoji_rules", []))
+            events.extend(google_events)
+            errors.extend(google_errors)
+        except GoogleError as e:
+            errors.append(str(e))
+    if cfg.get("fun_holidays", True):
+        events.extend(holiday_events(first, last))
+    if cfg.get("deduplicate",True):
+        events = deduplicate_calendar_events(events)
     events.sort(key=lambda e: (e["start"], e["title"]))
-    return {"first": first.isoformat(), "weeks": cfg.get("weeks", 4), "events": events, "errors": errors}
+    return {"first": first.isoformat(), "weeks": weeks, "month": month.isoformat() if month else None,
+            "as_of": today.isoformat(), "event_end": last.isoformat(), "events": events, "errors": errors}
 
 
 # ---------- weather ----------
 
 def fetch_weather():
-    loc = CONFIG["weather"]
-    q = urllib.parse.urlencode({
-        "latitude": loc["lat"], "longitude": loc["lon"],
-        "current": "temperature_2m,apparent_temperature,weather_code,is_day",
-        "daily": "weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset",
-        "temperature_unit": loc.get("units", "fahrenheit"),
-        "timezone": "auto", "forecast_days": 16,
-    })
-    status, data = http("https://api.open-meteo.com/v1/forecast?" + q)
-    if status != 200:
-        raise RuntimeError(f"Open-Meteo HTTP {status}: {data}")
-    return data
+    return weather_data.fetch(CONFIG["weather"].copy(), http, cached)
 
 
 # ---------- OAuth (Fitbit + Spotify) ----------
@@ -253,7 +304,7 @@ SPOTIFY_ACTIONS = {
 
 # ---------- packages (tracking numbers from Gmail) ----------
 
-PACKAGES_FILE = ROOT / "packages.json"
+PACKAGES_FILE = DATA_DIR / "packages.json"
 CARRIER_LINKS = {
     "UPS": "https://www.ups.com/track?tracknum={}",
     "USPS": "https://tools.usps.com/go/TrackConfirmAction?tLabels={}",
@@ -680,28 +731,154 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         # self.path is unset when a request fails before it's parsed (e.g. a dropped connection).
         if not getattr(self, "path", "").startswith(("/api/spotify", "/api/sleep")):  # polled often; keep the log readable
+            if getattr(self, "path", "").startswith(("/auth/", "/share-recipe")):
+                return  # OAuth callback query contains a temporary authorization code.
             super().log_message(fmt, *args)
 
-    def send(self, status, body, ctype="application/json"):
+    def send(self, status, body, ctype="application/json", headers=None):
         if not isinstance(body, bytes):
             body = json.dumps(body).encode()
         self.send_response(status)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Referrer-Policy", "no-referrer")
+        for key, value in (headers or {}).items():
+            self.send_header(key, value)
         self.end_headers()
         self.wfile.write(body)
 
     def redirect(self, url):
         self.send_response(302)
         self.send_header("Location", url)
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Referrer-Policy", "no-referrer")
         self.end_headers()
+
+    def auth_enabled(self):
+        return bool(CONFIG.get("auth", {}).get("enabled"))
+
+    def session_token(self):
+        try:
+            cookies = SimpleCookie(self.headers.get("Cookie", ""))
+            return cookies[COOKIE].value if COOKIE in cookies else None
+        except CookieError:
+            return None
+
+    def signed_in(self):
+        return self.auth_enabled() and AUTH.valid(self.session_token())
+
+    def session_cookie(self, token="", age=0):
+        cookie = f"{COOKIE}={token}; Path=/; Max-Age={age}; HttpOnly; SameSite=Lax"
+        if CONFIG.get("auth", {}).get("secure_cookie", True):
+            cookie += "; Secure"
+        return cookie
+
+    def csrf_ok(self):
+        supplied = self.headers.get("X-CSRF-Token", "")
+        return self.signed_in() and bool(re.fullmatch(r"[0-9a-f]{64}", supplied)) and hmac.compare_digest(
+            supplied, AUTH.csrf(self.session_token()))
+
+    def read_json(self):
+        if (self.headers.get_content_type() != "application/json"
+                or self.headers.get("X-Homeboard-Request") != "1"):
+            raise ValueError("Expected a first-party JSON request.")
+        length = int(self.headers.get("Content-Length", "0"))
+        if not 0 < length <= 65536:
+            raise ValueError("Request is empty or too large.")
+        self.connection.settimeout(15)
+        try:
+            return json.loads(self.rfile.read(length))
+        except (ValueError, UnicodeError, OSError):
+            raise ValueError("Invalid JSON request.") from None
+
+    def session_view(self):
+        signed_in = self.signed_in()
+        return {"enabled": self.auth_enabled(), "authenticated": signed_in,
+                "csrf": AUTH.csrf(self.session_token()) if signed_in else None}
 
     def do_GET(self):
         global _kiosk_seen
         path, _, query = self.path.partition("?")
         params = dict(urllib.parse.parse_qsl(query))
         try:
+            if path == "/share-recipe":
+                # This public receiver never fetches URLs or changes household data.
+                # Login and an explicit import confirmation happen in the UI.
+                shared = first_url(params.get("url"), params.get("text"), params.get("title"))
+                return self.redirect("/#recipe-import=" + urllib.parse.quote(shared, safe=""))
+            if path == "/api/session":
+                if self.client_address[0] == "127.0.0.1":
+                    _kiosk_seen = time.time()  # login screen also keeps the local watchdog alive
+                return self.send(200, self.session_view())
+            public = {"/login.html", "/login.js", "/household.css", "/keyboard.css", "/keyboard.js", "/manifest.webmanifest", "/sw.js",
+                      "/icons/homeboard-192.png", "/icons/homeboard-512.png"}
+            local_watchdog = path == "/api/kiosk" and self.client_address[0] in ("127.0.0.1", "::1")
+            if self.auth_enabled() and path not in public and not local_watchdog and not self.signed_in():
+                if path == "/" or path == "/index.html":
+                    kiosk = "?kiosk=1" if params.get("kiosk") == "1" else ("?kiosk=0" if params.get("kiosk") == "0" else "")
+                    return self.redirect("/login.html?" + urllib.parse.urlencode({"next": "/" + kiosk}))
+                return self.send(401, {"error": "Sign in required."})
+            if path.startswith("/api/google") or path == "/auth/google/calendar/callback":
+                if not self.auth_enabled():
+                    return self.send(403, {"error":"Enable household sign-in to use Google Calendar."})
+                if path == "/api/google":
+                    return self.send(200, GOOGLE.status())
+                if path == "/api/google/calendars":
+                    return self.send(200, {"calendars":GOOGLE.calendars(params.get("account"))})
+                if path == "/auth/google/calendar/callback":
+                    try:
+                        GOOGLE.callback(params, AUTH.digest(self.session_token()))
+                        invalidate_calendar()
+                        return self.redirect("/?view=settings&kiosk=0&google=connected")
+                    except GoogleError:
+                        return self.redirect("/?view=settings&kiosk=0&google=failed")
+                return self.send(404, {"error":"Not found."})
+            if path.startswith("/api/meals") or path in ("/api/groceries", "/api/groceries/job"):
+                if not self.signed_in():
+                    return self.send(403, {"error":"Enable household sign-in to use meal planning."})
+                week_start = CONFIG["calendar"].get("week_start","sunday")
+                today = date.today()
+                current_week = (today-timedelta(days=(today.weekday()-(6 if week_start=="sunday" else 0))%7)).isoformat()
+                week = params.get("week") or current_week
+                if path == "/api/meals":
+                    meals = [{k:v for k,v in meal.items() if k!="recipe"} for meal in MEALS.week(week)]
+                    return self.send(200, {"meals":meals, "week":week, "currentWeek":current_week})
+                if path == "/api/meals/detail":
+                    return self.send(200, MEALS.get(params.get("id")))
+                if path == "/api/groceries":
+                    return self.send(200, {**MEALS.grocery(week), "currentWeek":current_week, "aiEnabled":VIDEO.enabled(), "walmartSearchEnabled":walmart_search.enabled(CONFIG.get("walmart_search",{}))})
+                if path == "/api/groceries/job":
+                    return self.send(200, VIDEO.get(params.get("id")))
+                return self.send(404, {"error":"Not found."})
+            if path.startswith("/api/recipes"):
+                if not self.signed_in():
+                    return self.send(403, {"error": "Enable household sign-in to use recipes."})
+                if path == "/api/recipes":
+                    return self.send(200, {"recipes": RECIPES.all(), "aiEnabled": VIDEO.enabled()})
+                if path == "/api/recipes/job":
+                    return self.send(200, VIDEO.get(params.get("id")))
+                if path.startswith("/api/recipes/photo/"):
+                    photo = RECIPES.photo_path(path.rsplit("/", 1)[-1])
+                    if photo:
+                        return self.send(200, photo.read_bytes(), "image/jpeg")
+                return self.send(404, {"error": "Not found."})
+            if path in ("/api/holiday-art", "/api/holiday-art/leif-erikson"):
+                if not self.signed_in():
+                    return self.send(403, {"error":"Enable household sign-in to use holiday pictures."})
+                art = photo_file(HOLIDAY_ART_DIR, LEIF_ART)
+                if path == "/api/holiday-art":
+                    return self.send(200, {"leifErikson": bool(art)})
+                if art:
+                    return self.send(200, art.read_bytes(), "image/jpeg")
+                return self.send(404, {"error":"No holiday picture uploaded."})
+            if path == "/api/settings":
+                if not self.auth_enabled():
+                    return self.send(403, {"error": "Enable household sign-in to edit settings."})
+                with _settings_lock:
+                    return self.send(200, preferences(CONFIG))
             if path == "/api/sleep":
                 if self.client_address[0] == "127.0.0.1":  # only the wall display's own page polls this locally
                     _kiosk_seen = time.time()
@@ -711,27 +888,380 @@ class Handler(BaseHTTPRequestHandler):
                 # on wake if it was started while the display was off.
                 age = None if _kiosk_seen is None else int(time.time() - _kiosk_seen)
                 return self.send(200, {"seconds_since_seen": age, "asleep": is_asleep()})
+            if path == "/api/photos" or path.startswith("/api/photos/"):
+                if not self.auth_enabled() and not CONFIG.get("display", {}).get("screensaver", {}).get("enabled"):
+                    return self.send(404, {"error": "screensaver disabled"})
+                if path == "/api/photos":
+                    return self.send(200, {"photos": photo_urls(PHOTOS_DIR)})
+                name = urllib.parse.unquote(path.removeprefix("/api/photos/"))
+                file = photo_file(PHOTOS_DIR, name)
+                if file is None:
+                    return self.send(404, {"error": "not found"})
+                return self.send(200, file.read_bytes(), PHOTO_TYPES[file.suffix.lower()])
+            if path == "/api/family":
+                if not self.signed_in():
+                    return self.send(403, {"error":"Enable household sign-in for family tools."})
+                return self.send(200, FAMILY.get())
             if path == "/api/config":
-                return self.send(200, CONFIG.get("display", {}))
+                layout=FAMILY.layout()
+                visible={item["id"]:item["visible"] for item in layout}
+                return self.send(200, {**CONFIG.get("display", {}), "dashboard_layout":layout,
+                                       "show_steps":visible["steps"], "show_spotify":visible["spotify"],
+                                       "blue_iris_url":camera_url(CONFIG.get("blue_iris_url", "")) if self.signed_in() else ""})
             if path == "/api/calendar":
-                return self.send(200, cached("cal", CONFIG["calendar"].get("refresh_minutes", 10) * 60, fetch_calendar))
+                today = date.today()
+                selected = parse_calendar_month(params["month"], today) if "month" in params else None
+                key = "cal:" + selected.isoformat() if selected else "cal"
+                hit = _cache.get(key)
+                if hit and hit[1].get("as_of") not in (None, today.isoformat()):
+                    _cache.pop(key, None)
+                # Discard old explicit windows at the date rollover to keep the cache bounded.
+                for old_key, old_hit in list(_cache.items()):
+                    if old_key.startswith("cal:") and old_hit[1].get("as_of") != today.isoformat():
+                        _cache.pop(old_key, None)
+                loader = (lambda: fetch_calendar(selected)) if selected else fetch_calendar
+                base = cached(key, CONFIG["calendar"].get("refresh_minutes", 10) * 60, loader)
+                if self.signed_in():
+                    first = day(base["first"])
+                    end = day(base["event_end"]) if base.get("event_end") else first+timedelta(days=base["weeks"]*7)
+                    entries = MEALS.calendar_events(first,end)
+                    return self.send(200, {**base,"events":sorted(base["events"]+entries,key=lambda e:(e["start"],e["title"]))})
+                return self.send(200, base)
+            if path == "/api/astronomy":
+                weather=CONFIG["weather"]
+                key="astronomy:"+str(weather["lat"])+":"+str(weather["lon"])
+                return self.send(200,cached(key,15*60,lambda: astronomy_data.sky(weather)))
             if path == "/api/weather":
-                return self.send(200, cached("wx", 15 * 60, fetch_weather))
+                loc = CONFIG["weather"]
+                key = "wx:" + str((loc["lat"], loc["lon"], loc.get("units"), loc.get("provider", "auto")))
+                return self.send(200, cached(key, 5 * 60, fetch_weather))
             if path == "/api/fitbit":
+                if not FAMILY.widget_visible("steps"):
+                    return self.send(200, {"disabled": True})
                 return self.send(200, cached("fitbit", 5 * 60, fetch_fitbit))
             if path == "/api/spotify":
+                if not FAMILY.widget_visible("spotify"):
+                    return self.send(200, {"disabled": True})
                 return self.send(200, fetch_spotify())
             if path == "/api/packages":
                 return self.send(200, packages_view())
             if path.startswith("/auth/"):
                 return self.auth(path.split("/")[2], path.endswith("/callback"), params)
             return self.static(path)
+        except GoogleError as e:
+            return self.send(e.status, {"error":str(e)})
+        except ValueError as e:
+            return self.send(400, {"error":str(e)})
         except Exception as e:
-            return self.send(500, {"error": str(e)})
+            print(f"request failed: {type(e).__name__}", flush=True)
+            return self.send(500, {"error": "Request failed."} if self.auth_enabled() else {"error": str(e)})
 
     def do_POST(self):
+        path = self.path.partition("?")[0]
+        try:
+            if path == "/api/login":
+                if not self.auth_enabled():
+                    return self.send(403, {"error": "Household sign-in is disabled."})
+                data = self.read_json()
+                password = data.get("password") if isinstance(data, dict) else None
+                status, token = AUTH.login(password, self.client_address[0])
+                if status == "setup":
+                    return self.send(503, {"error": "The server owner needs to set a household password."})
+                if status == "limited":
+                    return self.send(429, {"error": "Too many attempts. Try again in a minute."})
+                if status != "ok":
+                    return self.send(401, {"error": "Incorrect password."})
+                AUTH.revoke(self.session_token())
+                return self.send(200, {"ok": True}, headers={"Set-Cookie": self.session_cookie(token, SESSION_SECONDS)})
+            if self.auth_enabled():
+                if not self.signed_in():
+                    return self.send(401, {"error": "Sign in required."})
+                if not self.csrf_ok():
+                    return self.send(403, {"error": "Invalid request token. Reload the page."})
+            if path == "/api/logout":
+                if not self.auth_enabled():
+                    return self.send(403, {"error": "Household sign-in is disabled."})
+                AUTH.revoke(self.session_token())
+                return self.send(200, {"ok": True}, headers={"Set-Cookie": self.session_cookie()})
+            if path == "/api/family":
+                if not self.signed_in():
+                    return self.send(403, {"error":"Enable household sign-in for family tools."})
+                return self.send(200,FAMILY.mutate(self.read_json()))
+            if path == "/api/assistant/speech":
+                if not self.signed_in():
+                    return self.send(403,{"error":"Sign in to use local speech."})
+                data=self.read_json()
+                if not _speech_slot.acquire(blocking=False):
+                    return self.send(429,{"error":"Speech is busy. Try again shortly."})
+                try:
+                    return self.send(200,local_assistant.speak(CONFIG,data),"audio/wav")
+                finally:
+                    _speech_slot.release()
+            if path == "/api/assistant":
+                if not self.signed_in():
+                    return self.send(403, {"error":"Sign in to use the local assistant."})
+                data=self.read_json()
+                if not _assistant_slot.acquire(blocking=False):
+                    return self.send(429, {"error":"Assistant is busy. Try again shortly."})
+                try:
+                    return self.send(200,local_assistant.answer(CONFIG,data))
+                finally:
+                    _assistant_slot.release()
+            if path == "/api/voice":
+                if not self.signed_in() or self.headers.get("X-Homeboard-Request")!="1":
+                    return self.send(403, {"error":"Sign in to use voice commands."})
+                asr=CONFIG.get("recipe_ai",{}).get("asr_url")
+                if not asr:
+                    raise ValueError("Configure the local Speaches transcription URL first.")
+                length=int(self.headers.get("Content-Length",0))
+                kind=self.headers.get_content_type()
+                if kind not in FORMATS or not 0<length<=MAX_BYTES:
+                    raise ValueError("Record a short audio clip (up to 2 MiB).")
+                if not _voice_slot.acquire(blocking=False):
+                    return self.send(429,{"error":"Voice transcription is busy. Try again."})
+                try:
+                    self.connection.settimeout(15)
+                    audio=self.rfile.read(length)
+                    if len(audio)!=length:
+                        raise ValueError("Incomplete microphone recording.")
+                    audio,diagnostics=normalize_voice(audio,kind)
+                    options=CONFIG.get("assistant_ai",{})
+                    model=options.get("asr_model") or "whisper-1"
+                    language=options.get("asr_language","en")
+                    boundary=uuid.uuid4().hex
+                    fields={"model":model,"temperature":"0"}
+                    if language:
+                        fields["language"]=language
+                    for value in fields.values():
+                        if not isinstance(value,str) or len(value)>200 or any(c in value for c in "\r\n"):
+                            raise ValueError("Invalid local speech model or language configuration.")
+                    body="".join(f'--{boundary}\r\nContent-Disposition: form-data; name="{key}"\r\n\r\n{value}\r\n' for key,value in fields.items()).encode()
+                    body+=(f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="voice.wav"\r\n'
+                           'Content-Type: audio/wav\r\n\r\n').encode()+audio+f'\r\n--{boundary}--\r\n'.encode()
+                    result=local_post(asr,body,"multipart/form-data; boundary="+boundary,timeout=90)
+                    if not isinstance(result,dict) or not isinstance(result.get("text"),str):
+                        raise ValueError("No readable speech was returned.")
+                    text=result["text"].strip()[:1000]
+                    # Preserve legitimate speech, but flag a common symptom of Whisper
+                    # guessing on noise rather than declaring success without review.
+                    warning=""
+                    if not text:
+                        warning="No speech recognized. Listen to your recording and check microphone volume."
+                    elif re.fullmatch(r"(?:thank you|thanks|thank you very much|thanks for watching|thank you for watching)[.!? ]*",text,re.I):
+                        warning="If you did not say this, listen to the recording and check the microphone input; Whisper can guess on unclear audio."
+                    return self.send(200,{"text":text,"diagnostics":diagnostics,"warning":warning})
+                finally:
+                    _voice_slot.release()
+            if path.startswith("/api/google/"):
+                if not self.auth_enabled():
+                    return self.send(403, {"error":"Enable household sign-in to use Google Calendar."})
+                data = self.read_json()
+                if not isinstance(data,dict):
+                    raise GoogleError("Invalid request.")
+                account = data.get("account")
+                if path == "/api/google/connect":
+                    return self.send(200, {"url":GOOGLE.authorize_url(account, AUTH.digest(self.session_token()))})
+                if path == "/api/google/select":
+                    GOOGLE.select(account, data.get("calendars"))
+                elif path == "/api/google/disconnect":
+                    GOOGLE.disconnect(account)
+                elif path == "/api/google/event":
+                    action = data.get("action")
+                    if action not in ("create","update","delete"):
+                        raise GoogleError("Invalid event action.")
+                    event_id = data.get("eventId") if action != "create" else None
+                    if action != "create" and not isinstance(event_id,str):
+                        raise GoogleError("An event ID is required.")
+                    GOOGLE.mutate(account,data.get("calendarId"),event_id,data.get("etag"),
+                                  data.get("fields"),delete=action=="delete")
+                else:
+                    return self.send(404, {"error":"Not found."})
+                invalidate_calendar()
+                return self.send(200, {"ok":True})
+            if path.startswith("/api/meals/") or path in ("/api/groceries", "/api/groceries/scan", "/api/groceries/walmart-search"):
+                if not self.signed_in():
+                    return self.send(403, {"error":"Enable household sign-in to use meal planning."})
+                if path == "/api/groceries/scan":
+                    return self.scan_import_photo(grocery=True)
+                data = self.read_json()
+                if not isinstance(data,dict):
+                    raise ValueError("Invalid meal or grocery request.")
+                if path == "/api/meals/save":
+                    return self.send(200, MEALS.save(data.get("meal"),data.get("id")))
+                if path == "/api/meals/delete":
+                    MEALS.delete(data.get("id"))
+                    return self.send(200, {"ok":True})
+                if path == "/api/groceries/walmart-search":
+                    items=MEALS.grocery(data.get("week"))["items"]
+                    item=next((item for item in items if item["id"]==data.get("id") and item["state"]=="needed"),None)
+                    if item is None:
+                        raise ValueError("That grocery is no longer on the needed list.")
+                    query=data.get("searchQuery",item["walmartQuery"])
+                    if not isinstance(query,str) or not query.strip() or len(query)>300:
+                        raise ValueError("Enter a search phrase up to 300 characters.")
+                    return self.send(200,{"products":walmart_search.search(CONFIG.get("walmart_search",{}),query.strip())})
+                if path == "/api/groceries":
+                    result=MEALS.grocery_change(data.get("week"),data)
+                    if "items" in result:
+                        result["walmartSearchEnabled"]=walmart_search.enabled(CONFIG.get("walmart_search",{}))
+                    return self.send(200,result)
+                return self.send(404, {"error":"Not found."})
+            if path.startswith("/api/recipes/"):
+                if not self.signed_in():
+                    return self.send(403, {"error": "Enable household sign-in to use recipes."})
+                if path == "/api/recipes/photo":
+                    return self.upload_photo(RECIPES.photos, recipe=True)
+                if path == "/api/recipes/scan":
+                    return self.scan_import_photo()
+                if path == "/api/recipes/video":
+                    return self.upload_recipe_video()
+                data = self.read_json()
+                if not isinstance(data, dict):
+                    raise ValueError("Invalid recipe request.")
+                if path == "/api/recipes/save":
+                    return self.send(200, RECIPES.save(data.get("recipe"), data.get("id")))
+                if path == "/api/recipes/delete":
+                    RECIPES.delete(data.get("id"))
+                    return self.send(200, {"ok": True})
+                if path == "/api/recipes/import":
+                    return self.send(200, import_url(data.get("url")))
+                if path == "/api/recipes/link":
+                    return self.send(200, import_link(data.get("url"), CONFIG.get("recipe_import", {})))
+                if path == "/api/recipes/transcript":
+                    transcript = data.get("transcript")
+                    if not isinstance(transcript,str) or not 1 <= len(transcript.strip()) <= 20000:
+                        raise ValueError("Enter a transcript of up to 20,000 characters.")
+                    source = data.get("video_source", "")
+                    if source:
+                        if not isinstance(source,str) or len(source)>2000:
+                            raise ValueError("Invalid video source.")
+                        name, source, _ = platform(source)
+                        if not name:
+                            raise ValueError("Use a supported social video URL.")
+                    key = VIDEO.reserve()
+                    VIDEO.start(key, transcript=transcript, video_source=source)
+                    return self.send(202, {"id":key})
+                return self.send(404, {"error": "Not found."})
+            if path in ("/api/holiday-art/leif-erikson/upload", "/api/holiday-art/leif-erikson/remove"):
+                if not self.signed_in():
+                    return self.send(403, {"error":"Enable household sign-in to use holiday pictures."})
+                if path.endswith("/upload"):
+                    return self.upload_photo(HOLIDAY_ART_DIR, holiday=True)
+                if not _upload_slot.acquire(blocking=False):
+                    return self.send(429, {"error":"Another photo is uploading. Please retry."})
+                try:
+                    art = photo_file(HOLIDAY_ART_DIR, LEIF_ART)
+                    if art:
+                        art.unlink(missing_ok=True)
+                    return self.send(200, {"ok":True})
+                finally:
+                    _upload_slot.release()
+            if path == "/api/photos/upload":
+                if not self.auth_enabled():
+                    return self.send(403, {"error": "Enable household sign-in to upload photos."})
+                return self.upload_photo()
+            if path == "/api/settings":
+                if not self.auth_enabled():
+                    return self.send(403, {"error": "Enable household sign-in to edit settings."})
+                data = self.read_json()
+                with _settings_lock:
+                    updated = update_preferences(CONFIG, data, photo_urls(PHOTOS_DIR))
+                    write_private_json(DATA_DIR / "config.json", updated)
+                    CONFIG.update(updated)
+                    invalidate_calendar()
+                    for key in list(_cache):
+                        if key.startswith("wx:"):
+                            _cache.pop(key, None)
+                    return self.send(200, preferences(CONFIG))
+            return self.legacy_post()
+        except GoogleError as e:
+            return self.send(e.status, {"error":str(e)})
+        except ValueError as e:
+            return self.send(400, {"error": str(e)})
+        except Exception as e:
+            print(f"request failed: {type(e).__name__}", flush=True)
+            return self.send(500, {"error": "Request failed."})
+
+    def upload_recipe_video(self):
+        if self.headers.get("X-Homeboard-Request") != "1" or self.headers.get_content_type() not in {
+                "video/mp4", "video/quicktime", "video/webm", "application/octet-stream"}:
+            raise ValueError("Use MP4, MOV or WebM video.")
+        length = int(self.headers.get("Content-Length", "0"))
+        if not 0 < length <= MAX_VIDEO:
+            return self.send(413, {"error":"Video must be no larger than 100 MiB."})
+        key = VIDEO.reserve()
+        path = None
+        try:
+            self.connection.settimeout(30)
+            with tempfile.NamedTemporaryFile(prefix="homeboard-video-", delete=False) as file:
+                path = file.name
+                remaining = length
+                deadline = time.monotonic() + 180
+                while remaining:
+                    if time.monotonic() > deadline:
+                        raise ValueError("Video upload timed out.")
+                    chunk = self.rfile.read(min(remaining, 65536))
+                    if not chunk:
+                        raise ValueError("Incomplete video upload.")
+                    file.write(chunk)
+                    remaining -= len(chunk)
+            VIDEO.start(key, path=path)
+        except Exception:
+            if path:
+                Path(path).unlink(missing_ok=True)
+            VIDEO.fail(key, "Video upload failed.")
+            raise
+        return self.send(202, {"id":key})
+
+    def scan_import_photo(self, grocery=False):
+        if (self.headers.get("X-Homeboard-Request") != "1"
+                or self.headers.get_content_type() not in {"image/jpeg","image/png","image/webp","application/octet-stream"}):
+            raise ValueError("Use a JPEG, PNG or WebP photo.")
+        length = int(self.headers.get("Content-Length", "0"))
+        if not 0 < length <= MAX_PHOTO_BYTES:
+            return self.send(413, {"error":"Photo must be no larger than 25 MiB."})
+        key = VIDEO.reserve()
+        try:
+            self.connection.settimeout(30)
+            data = self.rfile.read(length)
+            if len(data) != length:
+                raise ValueError("Incomplete image upload.")
+            if grocery:
+                VIDEO.start_grocery(key, data)
+            else:
+                VIDEO.start(key, image=data)
+        except Exception:
+            VIDEO.fail(key, "Photo upload failed.")
+            raise
+        return self.send(202, {"id":key})
+
+    def upload_photo(self, directory=PHOTOS_DIR, recipe=False, holiday=False):
+        if (self.headers.get("X-Homeboard-Request") != "1"
+                or self.headers.get_content_type() not in {"image/jpeg", "image/png", "image/webp", "application/octet-stream"}):
+            raise ValueError("Upload JPEG, PNG or WebP photos only.")
+        length = int(self.headers.get("Content-Length", "0"))
+        if not 0 < length <= MAX_PHOTO_BYTES:
+            return self.send(413, {"error": "Photo must be no larger than 25 MiB."})
+        if not _upload_slot.acquire(blocking=False):
+            return self.send(429, {"error": "Another photo is uploading. Please retry."})
+        try:
+            self.connection.settimeout(30)
+            data = self.rfile.read(length)
+            if len(data) != length:
+                raise ValueError("Incomplete upload.")
+            name, duplicate = store_photo(directory, data)
+            if holiday:
+                os.replace(directory / name, directory / LEIF_ART)
+                return self.send(200, {"photo":"/api/holiday-art/leif-erikson"})
+            return self.send(200 if duplicate else 201, {"photo": name if recipe else "/api/photos/" + name, "duplicate": duplicate})
+        finally:
+            _upload_slot.release()
+
+    def legacy_post(self):
         parts = self.path.strip("/").split("/")
         if len(parts) == 3 and parts[:2] == ["api", "spotify"] and parts[2] in SPOTIFY_ACTIONS:
+            if not FAMILY.widget_visible("spotify"):
+                return self.send(403, {"error":"Spotify is disabled in dashboard settings."})
             method, ep = SPOTIFY_ACTIONS[parts[2]]
             status, data = api("spotify", f"https://api.spotify.com/v1/me/player/{ep}", method)
             return self.send(200 if status < 300 else status, data or {"ok": True})
@@ -743,14 +1273,23 @@ class Handler(BaseHTTPRequestHandler):
         redirect_uri = REDIRECT.format(port=PORT, svc=svc)
         if not callback:
             state = secrets.token_urlsafe(16)
-            _oauth_states[state] = svc
+            with _lock:
+                expired = [key for key, (_, _, expiry) in _oauth_states.items() if expiry < time.time()]
+                for key in expired:
+                    _oauth_states.pop(key, None)
+                if len(_oauth_states) >= 100:
+                    return self.send(429, {"error": "Too many pending authorization attempts."})
+                _oauth_states[state] = (svc, self.session_token() if self.auth_enabled() else None, time.time() + 600)
             return self.redirect(OAUTH[svc]["authorize"] + "?" + urllib.parse.urlencode({
                 "response_type": "code", "client_id": CONFIG[svc]["client_id"],
                 "redirect_uri": redirect_uri, "scope": OAUTH[svc]["scope"], "state": state,
                 **OAUTH[svc].get("extra", {}),
             }))
-        if _oauth_states.pop(params.get("state"), None) != svc or "code" not in params:
-            return self.send(400, {"error": "bad state or missing code", "params": params})
+        with _lock:
+            state = _oauth_states.pop(params.get("state"), None)
+        expected = self.session_token() if self.auth_enabled() else None
+        if not state or state[:2] != (svc, expected) or state[2] < time.time() or "code" not in params:
+            return self.send(400, {"error": "bad state or missing code"})
         token_request(svc, {"grant_type": "authorization_code", "code": params["code"], "redirect_uri": redirect_uri})
         _cache.pop(svc, None)
         self.send(200, f"<h2>{svc} connected.</h2><a href='/'>Back to the board</a>".encode(), "text/html")
@@ -760,7 +1299,8 @@ class Handler(BaseHTTPRequestHandler):
         file = (STATIC / rel).resolve()
         if STATIC.resolve() not in file.parents or not file.is_file():
             return self.send(404, {"error": "not found"})
-        self.send(200, file.read_bytes(), mimetypes.guess_type(file.name)[0] or "application/octet-stream")
+        content_type = "application/manifest+json" if file.name == "manifest.webmanifest" else mimetypes.guess_type(file.name)[0] or "application/octet-stream"
+        self.send(200, file.read_bytes(), content_type)
 
 
 class Server(ThreadingHTTPServer):

@@ -10,6 +10,9 @@
 # Don't add --renderer-process-limit=1: with it Chromium never loads the board.
 
 URL=http://localhost:8080
+# An explicit profile keeps authenticated sessions when Chromium restarts.
+# Keep this directory private to the kiosk user. The default retains legacy incognito mode.
+PROFILE=${HOMEBOARD_KIOSK_PROFILE:-}
 LOG=/home/pi/chromium-boot.log
 STARTUP_GRACE=180  # seconds a fresh Chromium gets to load the board
 STALE_AFTER=180    # seconds without a check-in before Chromium is restarted
@@ -27,8 +30,9 @@ sleep 20  # let the rest of the boot settle
 while true; do
   if is_asleep; then started_asleep=1; else started_asleep=0; fi
   echo "=== $(date) starting chromium$([ $started_asleep = 1 ] && echo ' (screen asleep)')" >> "$LOG"
+  if [ -n "$PROFILE" ]; then set -- "--user-data-dir=$PROFILE"; else set -- --incognito; fi
   chromium --ozone-platform=wayland --no-memcheck --password-store=basic \
-    --kiosk --incognito --no-first-run \
+    --kiosk "$@" --no-first-run \
     --disable-extensions --disable-sync --disable-component-update \
     --disable-background-networking --disable-features=Translate,MediaRouter,OptimizationHints \
     --noerrdialogs --disable-infobars --check-for-update-interval=31536000 \

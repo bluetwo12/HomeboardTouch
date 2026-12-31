@@ -3,24 +3,63 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#12251f">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icons/homeboard-192.png">
 <title>Homeboard</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/weather-icons/2.0.12/css/weather-icons.min.css">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="household.css">
+<link rel="stylesheet" href="weather.css">
+<link rel="stylesheet" href="weather-background.css">
+<link rel="stylesheet" href="family.css">
+<link rel="stylesheet" href="extras.css">
+<link rel="stylesheet" href="dialogs.css">
+<link rel="stylesheet" href="keyboard.css">
 </head>
 <body>
-<div id="bg"></div>
+<div id="bg"><div id="weather-background" class="weather-backdrop" aria-hidden="true" hidden></div><div id="seasonal-background" class="seasonal-backdrop" aria-hidden="true" hidden></div></div>
+<nav id="navigation" aria-label="Main navigation">
+  <span class="nav-brand"><span aria-hidden="true" class="nav-mark" id="seasonal-mark">⌂</span> Homeboard</span>
+  <div class="nav-links">
+    <button type="button" data-view="calendar" aria-current="page">Calendar</button>
+    <button type="button" data-view="agenda">Agenda</button>
+    <button type="button" data-view="recipes">Recipes</button>
+    <button type="button" data-view="meals">Meals</button>
+    <button type="button" data-view="groceries">Groceries</button>
+    <button type="button" data-view="photos">Photos</button>
+    <button type="button" id="camera-tab" data-view="cameras" hidden>Cameras</button>
+    <button type="button" data-view="family">Family</button>
+    <button type="button" data-view="settings">Settings</button>
+  </div>
+  <button type="button" id="quick-add" hidden>+ Add</button>
+  <button type="button" id="converter-open">Convert</button>
+  <button type="button" id="timer-open">Timer</button>
+  <button type="button" id="voice-open" hidden>Assistant</button>
+  <button type="button" id="wake-indicator" hidden aria-label="Disable hands-free listening">Hands-free</button>
+  <button type="button" id="sign-out" hidden>Sign out</button>
+</nav>
 <main id="board">
   <section id="calendar">
+    <div id="calendar-navigation" hidden>
+      <button type="button" id="calendar-prev" aria-label="Previous month">‹</button>
+      <h1 id="calendar-month" aria-live="polite"></h1>
+      <button type="button" id="calendar-next" aria-label="Next month">›</button>
+      <button type="button" id="calendar-today">Today</button>
+      <select id="family-calendar-filter" aria-label="Filter calendar by family member" hidden></select>
+    </div>
     <div id="dow"></div>
     <div id="grid"></div>
   </section>
 
   <aside id="side">
-    <div id="clock">--:--</div>
-    <div id="date"></div>
+    <button id="new-event" class="touch-button" hidden>+ Event</button>
+    <button id="frame-open" class="touch-button" hidden>Photo frame</button>
+    <div id="clock-widget"><div id="clock">--:--</div>
+    <div id="date"></div></div>
 
     <div id="steps" class="card">
       <svg viewBox="0 0 120 120">
@@ -34,13 +73,23 @@
     </div>
 
     <div id="now" class="card">
-      <div class="now-row"><span id="now-temp">--°</span><i id="now-icon" class="wi"></i></div>
-      <div id="feels"></div>
+      <div class="now-row">
+        <span id="now-temp">--°</span>
+        <div id="weather-scene" aria-hidden="true" data-kind="unknown" data-day="true" data-animate="true">
+          <span class="wx-sun"></span><span class="wx-moon"></span><span class="wx-stars"></span>
+          <span class="wx-cloud wx-cloud-back"></span><span class="wx-cloud wx-cloud-front"></span>
+          <span class="wx-precip"><i></i><i></i><i></i><i></i></span>
+          <span class="wx-fog"><i></i><i></i><i></i></span><span class="wx-bolt"></span>
+        </div>
+      </div>
+      <div class="now-details"><span id="weather-condition"></span><span id="feels"></span><button type="button" id="radar-open" class="secondary" aria-haspopup="dialog">Radar</button></div>
+      <div id="weather-source" class="weather-source"></div>
     </div>
 
     <div id="astro" class="card">
       <div><div class="label"><i class="wi wi-sunrise"></i> Sunrise</div><div id="sunrise">--</div></div>
       <div><div class="label"><i class="fa-solid fa-moon"></i> Moon</div><div id="moon">--</div></div>
+      <button class="secondary" type="button" id="astronomy-open">Space</button>
     </div>
 
     <div id="packages" class="card" hidden>
@@ -60,9 +109,482 @@
         <i class="fa-solid fa-headphones"></i>
       </div>
     </div>
+    <div id="family-summary" class="card" hidden></div>
+    <div id="timer-widget" class="card" hidden><button type="button" id="timer-widget-open" class="secondary">Kitchen timer</button><div id="timer-widget-time"></div></div>
   </aside>
 </main>
+<main id="household-panel" hidden>
+  <section id="agenda-view" class="household-view" hidden>
+    <header class="view-header"><h1>Upcoming events</h1><button type="button" id="new-agenda-event" class="primary" hidden>+ Event</button></header>
+    <div id="agenda-list" aria-live="polite"></div>
+  </section>
+  <section id="family-view" class="household-view" hidden>
+    <header class="view-header"><h1>Family</h1><button type="button" class="primary" id="family-new">+ Add</button></header>
+    <p id="family-status" role="status"></p>
+    <div id="family-rewards"></div>
+    <div id="family-lists"></div>
+  </section>
+  <section id="photos-view" class="household-view" hidden>
+    <header class="view-header"><h1>Photos</h1><button type="button" id="photo-preview" class="primary" hidden>Play slideshow</button></header>
+    <form id="photo-upload-form" hidden>
+      <label for="photo-select">Add photos from this device</label>
+      <input id="photo-select" type="file" accept="image/jpeg,image/png,image/webp" multiple required>
+      <button type="submit" id="upload-photos" class="primary">Upload selected photos</button>
+      <p id="upload-status" role="status" aria-live="polite"></p>
+    </form>
+    <p id="photo-status" role="status"></p>
+    <div id="photo-gallery" class="photo-gallery"></div>
+  </section>
+  <section id="recipes-view" class="household-view" hidden>
+    <header class="view-header"><h1>Recipes</h1><button id="recipe-new" class="primary">+ Recipe</button></header>
+    <p id="recipe-status" role="status"></p>
+    <div id="recipe-tools" hidden>
+      <div class="recipe-actions"><button id="recipe-web" class="secondary">Import link</button><button id="recipe-video" class="secondary">Import video or captions</button><button id="recipe-scan" class="secondary">Scan recipe photo</button></div>
+      <div class="recipe-filters"><input id="recipe-search" type="search" placeholder="Search recipes or ingredients" aria-label="Search recipes"><select id="recipe-category" aria-label="Filter category"><option value="">All categories</option></select><label class="check-line"><input id="recipe-favorites" type="checkbox"> Favorites</label></div>
+      <div id="recipe-list" class="recipe-grid"></div>
+    </div>
+  </section>
+  <section id="meals-view" class="household-view meal-view" hidden>
+    <header class="view-header"><h1>Meal plan</h1><button id="meal-grocery-open" class="primary" hidden>Grocery list</button></header>
+    <p id="meal-status" role="status"></p>
+    <div id="meal-tools" hidden>
+      <div class="week-toolbar">
+        <button id="meal-prev" class="secondary" aria-label="Previous meal week">‹</button><h2 id="meal-week-label"></h2><button id="meal-next" class="secondary" aria-label="Next meal week">›</button><button id="meal-today" class="secondary">This week</button>
+      </div>
+      <div id="meal-days"></div>
+    </div>
+  </section>
+  <section id="groceries-view" class="household-view meal-view" hidden>
+    <header class="view-header"><h1>Groceries</h1><button id="grocery-meals-open" class="secondary" hidden>Meal plan</button></header>
+    <p id="grocery-status" role="status"></p>
+    <div id="grocery-tools" hidden>
+      <div class="week-toolbar"><button id="grocery-prev" class="secondary" aria-label="Previous grocery week">‹</button><h2 id="grocery-week-label"></h2><button id="grocery-next" class="secondary" aria-label="Next grocery week">›</button><button id="grocery-today" class="secondary">This week</button></div>
+      <form id="grocery-add-form"><input id="grocery-add" maxlength="300" required placeholder="Add a grocery item…" aria-label="Grocery item"><button id="grocery-add-button" class="primary" type="submit">Add</button></form>
+      <div id="grocery-summary" aria-live="polite"></div>
+      <div class="recipe-actions"><button id="grocery-scan" type="button" class="secondary">Scan shopping list</button><button id="grocery-walmart" type="button" class="primary">Shop Walmart</button></div>
+      <div id="grocery-items"></div>
+      <details id="grocery-warnings" hidden><summary>Review meal quantities</summary><ul id="grocery-warning-list"></ul></details>
+    </div>
+  </section>
+  <section id="cameras-view" class="household-view" hidden>
+    <header class="view-header"><h1>Cameras</h1><div class="camera-actions">
+      <button type="button" class="secondary" id="camera-embed">View here</button>
+      <button type="button" class="secondary" id="camera-keyboard-open" hidden>Keyboard</button>
+      <a id="camera-external" class="primary" hidden target="_blank" rel="noopener noreferrer">Open Blue Iris ↗</a>
+    </div></header>
+    <p id="camera-hint" role="status">View your existing Blue Iris website. If it cannot display inside this page, open it in a separate tab.</p>
+    <section id="camera-keyboard-panel" class="settings-section" hidden>
+      <div id="camera-keyboard-pair">
+        <label>Pi keyboard pairing key<input type="password" id="camera-keyboard-key" autocomplete="off" maxlength="128"></label>
+        <button type="button" class="primary" id="camera-keyboard-connect">Connect keyboard</button>
+      </div>
+      <div id="camera-keyboard-entry" hidden>
+        <label>Text to type (hidden)<input id="camera-keyboard-text" type="password" autocomplete="off" maxlength="256"></label>
+        <p>Enter text with the HomeBoardTouch keyboard, then tap Type into cameras. You have five seconds to tap the desired Blue Iris field.</p>
+        <button type="button" class="primary" id="camera-keyboard-send">Type into cameras</button>
+      </div>
+      <button type="button" class="secondary" id="camera-keyboard-hide">Close keyboard</button>
+    </section>
+    <div class="camera-actions"><p id="camera-keyboard-status" role="status" aria-live="polite"></p><button type="button" class="secondary" id="camera-keyboard-cancel" hidden>Cancel typing</button></div>
+    <iframe id="camera-frame" title="Blue Iris cameras" referrerpolicy="no-referrer" sandbox="allow-scripts allow-same-origin allow-forms allow-presentation" allow="fullscreen" hidden></iframe>
+  </section>
+  <section id="settings-view" class="household-view" hidden>
+    <header class="view-header"><h1>Settings</h1></header>
+    <section id="google-panel" class="google-panel" hidden>
+      <h2>Google Calendar accounts</h2>
+      <p id="google-status" role="status"></p>
+      <div id="google-accounts"></div>
+    </section>
+    <section class="family-layout" id="family-layout-section" hidden>
+      <h2>Dashboard widgets</h2><p>Show, hide, resize, and reorder the widgets on the calendar dashboard.</p>
+      <div id="family-layout"></div><button type="button" class="primary" id="family-layout-save" disabled>Save layout</button>
+      <p id="family-layout-status" role="status"></p>
+    </section>
+    <section class="settings-section"><h2>Touchscreen on this device</h2><label class="check-line"><input type="checkbox" id="touch-keyboard-enabled"> Use built-in on-screen keyboard</label><p>This setting applies only to this browser.</p></section>
+    <section id="device-maintenance" class="settings-section" hidden>
+      <h2>Device maintenance</h2>
+      <p>Controls this Raspberry Pi only.</p>
+      <div class="camera-actions">
+        <button type="button" class="secondary" id="maintenance-status-button">Check device status</button>
+        <button type="button" class="secondary" id="maintenance-reload">Reload HomeBoardTouch</button>
+        <button type="button" class="secondary" id="maintenance-exit">Exit kiosk to desktop</button>
+        <button type="button" class="secondary" id="maintenance-reboot">Restart Raspberry Pi</button>
+      </div>
+      <div id="maintenance-confirm" hidden>
+        <p id="maintenance-confirm-message"></p>
+        <div class="camera-actions"><button type="button" class="primary" id="maintenance-confirm-yes">Confirm</button><button type="button" class="secondary" id="maintenance-confirm-no">Cancel</button></div>
+      </div>
+      <p id="maintenance-message" role="status" aria-live="polite"></p>
+      <dl id="maintenance-data" class="maintenance-data" hidden>
+        <dt>CPU temperature</dt><dd id="maintenance-temperature"></dd>
+        <dt>Memory used</dt><dd id="maintenance-memory"></dd>
+        <dt>Wi-Fi network</dt><dd id="maintenance-wifi"></dd>
+        <dt>Signal strength</dt><dd id="maintenance-signal"></dd>
+        <dt>Wi-Fi frequency</dt><dd id="maintenance-frequency"></dd>
+        <dt>Wi-Fi IP address</dt><dd id="maintenance-ip"></dd>
+      </dl>
+      <p>After exiting kiosk mode, tap the HomeBoardTouch desktop shortcut to return.</p>
+    </section>
+    <p id="settings-status" role="status"></p>
+    <section id="wake-settings" class="settings-section" hidden>
+      <h2>Hands-free assistant on this device</h2>
+      <p>Start the local Pi wake helper and enter its pairing key. Only recordings after the wake phrase are sent for transcription. Listening stops if this page closes, loses its connection, or is hidden.</p>
+      <label>Wake helper pairing key<input id="wake-key" type="password" autocomplete="off" placeholder="Key from the Pi"></label>
+      <label class="check-line"><input id="wake-speech" type="checkbox" checked> Speak responses using local Speaches</label>
+      <label class="check-line"><input id="wake-context" type="checkbox"> Include currently loaded household context in hands-free questions</label>
+      <div class="event-editor-buttons"><button type="button" id="wake-enable" class="primary">Enable hands-free</button><button type="button" id="wake-disable" class="secondary" disabled>Disable</button><button type="button" id="wake-test-speech" class="secondary">Test spoken response</button></div>
+      <p id="wake-status" role="status">Hands-free is off.</p>
+    </section>
+    <form id="settings-form" hidden>
+      <fieldset>
+        <legend>Blue Iris cameras</legend>
+        <label>Blue Iris website URL<input type="url" id="setting-blue-iris-url" placeholder="https://cameras.example.com/ui3.htm" autocomplete="off"></label>
+        <p>Enter your existing HTTPS Blue Iris web address (no username, password or login token). Leave blank to hide the Cameras tab.</p>
+      </fieldset>
+      <fieldset>
+        <legend>Appearance</legend>
+        <div class="form-cols">
+          <label>Theme<select id="setting-theme">
+            <option value="legacy">Original</option><option value="charcoal">Modern charcoal</option>
+            <option value="warm">Warm minimalist (light)</option><option value="midnight">Midnight blue</option>
+            <option value="black">Pure black</option><option value="system">Match device (light / dark)</option>
+          </select></label>
+          <label>Accent color<select id="setting-accent">
+            <option value="default">Theme default</option><option value="mint">Mint</option><option value="blue">Blue</option>
+            <option value="amber">Amber</option><option value="rose">Rose</option><option value="violet">Violet</option>
+          </select></label>
+          <label>Seasonal theme<select id="setting-seasonal"><option value="off">Off</option><option value="auto">Automatic</option><option value="spring">Spring</option><option value="summer">Summer</option><option value="autumn">Autumn</option><option value="winter">Winter</option><option value="halloween">Halloween</option><option value="christmas">Christmas</option><option value="newyear">New Year</option></select></label>
+          <label>Background<select id="setting-background-mode"><option value="plain">Plain color</option><option value="image">Photo / image</option><option value="weather">Animated weather</option></select></label>
+          <label id="setting-background-label">Choose image<select id="setting-background"></select></label>
+        </div>
+        <div id="background-upload-row">
+          <label>Upload background image<input type="file" id="setting-background-file" accept="image/jpeg,image/png,image/webp"></label>
+          <button type="button" class="secondary" id="upload-background">Upload image</button>
+          <p id="background-upload-status" role="status"></p>
+          <p>Uploaded backgrounds also appear in your household photo library.</p>
+        </div>
+        <div id="weather-background-settings" class="form-cols" hidden>
+          <label>Weather background style<select id="setting-weather-palette"><option value="light">Light (always)</option><option value="dark">Dark</option></select></label>
+          <label>Weather intensity<select id="setting-weather-intensity"><option value="subtle">Subtle</option><option value="moderate">Moderate</option><option value="immersive">Immersive</option></select></label>
+          <label>Animation speed<select id="setting-weather-speed"><option value="slow">Slow</option><option value="normal">Normal</option><option value="fast">Fast</option></select></label>
+          <label class="check-line"><input type="checkbox" id="setting-weather-day-night" checked> Follow daylight (light style stays light)</label>
+        </div>
+        <div class="appearance-preview" id="appearance-preview">
+          <div id="weather-preview" class="weather-backdrop" aria-hidden="true" hidden></div><div id="seasonal-preview" class="seasonal-backdrop" aria-hidden="true" hidden></div>
+          <div class="appearance-preview-board"><span>Monday</span><strong>28</strong><span class="appearance-preview-event">Dinner</span></div>
+          <div class="appearance-preview-side"><strong>14:16</strong><span>Calendar preview</span></div>
+        </div>
+        <label class="check-line"><input type="checkbox" id="setting-seasonal-decorations" checked> Seasonal background decorations</label>
+        <label for="setting-dim">Background dimming <span id="setting-dim-label"></span></label>
+        <input type="range" id="setting-dim" min="0" max="0.9" step="0.05">
+      </fieldset>
+      <fieldset>
+        <legend>Display</legend>
+        <label class="check-line"><input type="checkbox" id="setting-clock"> 24-hour clock</label>
+        <label class="check-line"><input type="checkbox" id="setting-weather-animation"> Animate current weather</label>
+      </fieldset>
+      <fieldset>
+        <legend>Weather</legend>
+        <label>Weather provider<select id="setting-weather-provider"><option value="auto">Automatic (NWS in the US)</option><option value="nws">National Weather Service (with fallback)</option><option value="open_meteo">Open-Meteo only</option></select></label>
+        <p class="hint">NWS uses nearby station observations and local forecasts when available. Open-Meteo supplies extended forecasts and fallback conditions. Your configured coordinates stay unchanged.</p>
+      </fieldset>
+      <fieldset>
+        <legend>Screensaver</legend>
+        <label class="check-line"><input type="checkbox" id="setting-frame"> Enable screensaver</label>
+        <div class="form-cols">
+          <label>Screensaver style<select id="setting-frame-mode"><option value="photos">Photo slideshow</option><option value="weather">Animated weather</option></select></label>
+          <label>Idle timeout (seconds)<input type="number" id="setting-idle" min="10" max="3600" required></label>
+          <label id="setting-photo-label">Photo duration (seconds)<input type="number" id="setting-photo" min="5" max="600" required></label>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>Calendar</legend>
+        <div class="form-cols">
+          <label>Week starts on<select id="setting-week-start"><option value="sunday">Sunday</option><option value="monday">Monday</option></select></label>
+          <label>Calendar layout<select id="setting-calendar-view"><option value="month">Fixed calendar month</option><option value="rolling">Rolling weeks</option></select></label>
+          <label>Return to current month after (minutes)<input type="number" id="setting-calendar-return" min="1" max="30" required></label>
+          <label id="setting-weeks-label">Rolling / agenda weeks<input type="number" id="setting-weeks" min="1" max="6" required></label>
+        </div>
+        <label class="check-line"><input type="checkbox" id="setting-calendar-dedup"> Combine identical events from different calendars</label>
+        <label class="check-line"><input type="checkbox" id="setting-fun-holidays"> Show fun holidays (pizza day, doughnut day, etc.)</label>
+        <div class="holiday-art-settings">
+          <label for="leif-art-file">Leif Erikson Day picture (October 9)</label>
+          <img id="leif-art-preview" alt="Current Leif Erikson Day picture" hidden>
+          <div class="recipe-actions">
+            <input id="leif-art-file" type="file" accept="image/jpeg,image/png,image/webp">
+            <button id="leif-art-upload" type="button" class="secondary">Upload picture</button>
+            <button id="leif-art-remove" type="button" class="secondary" hidden>Remove picture</button>
+          </div>
+          <p id="leif-art-status" role="status">Only shown in the holiday details, not the photo screensaver.</p>
+        </div>
+        <h2>Automatic event emojis</h2>
+        <p>Enter comma-separated keywords. The first matching rule wins.</p>
+        <div id="emoji-rules"></div>
+        <button type="button" id="add-rule" class="secondary">+ Add rule</button>
+      </fieldset>
+      <div class="save-line"><button type="submit" id="save-settings" class="primary">Save settings</button><p id="save-status" role="status" aria-live="polite"></p></div>
+    </form>
+  </section>
+</main>
+<dialog id="recipe-editor" class="recipe-dialog dialog-dismissible" data-dismiss-blocked-by="recipe-save" aria-labelledby="recipe-editor-heading">
+  <div class="dialog-header"><h2 id="recipe-editor-heading">New recipe</h2><button type="button" data-dialog-dismiss aria-label="Close pop-up" title="Close pop-up">×</button></div>
+
+  <form id="recipe-form">
+    <label>Title<input id="recipe-title" required maxlength="180"></label>
+    <div class="form-cols"><label>Category<input id="recipe-edit-category" maxlength="100"></label><label>Servings<input id="recipe-servings" type="number" min="1" max="1000"></label></div>
+    <label>Total time<input id="recipe-duration" maxlength="100" placeholder="e.g. 45 minutes"></label>
+    <label>Ingredients (one per line)<textarea id="recipe-ingredients" rows="5"></textarea></label>
+    <label>Directions (one step per line)<textarea id="recipe-steps" rows="6"></textarea></label>
+    <details id="recipe-editor-evidence" hidden><summary>Whisper transcript (reference)</summary><textarea id="recipe-editor-transcript" rows="6" readonly aria-label="Whisper transcript"></textarea></details>
+    <label>Notes<textarea id="recipe-notes" rows="3" maxlength="4000"></textarea></label>
+    <label>Source website<input id="recipe-source" type="url"></label>
+    <label>Original video link<input id="recipe-video-source" type="url"></label>
+    <label>Recipe photo<input type="file" id="recipe-photo" accept="image/jpeg,image/png,image/webp"></label>
+    <img id="recipe-photo-preview" alt="Current recipe photo" hidden><button id="recipe-remove-photo" type="button" class="secondary" hidden>Remove photo</button>
+    <label class="check-line"><input id="recipe-edit-favorite" type="checkbox"> Favorite</label>
+    <p id="recipe-editor-status" role="status"></p>
+    <div class="recipe-actions"><button type="button" id="recipe-cancel" class="secondary">Cancel</button><button type="submit" id="recipe-save" class="primary">Save recipe</button></div>
+  </form>
+</dialog>
+<dialog id="recipe-import" class="recipe-dialog dialog-dismissible" data-dismiss-blocked-by="recipe-import-cancel" aria-labelledby="recipe-import-heading">
+  <div class="dialog-header"><h2 id="recipe-import-heading"></h2><button type="button" data-dialog-dismiss aria-label="Close pop-up" title="Close pop-up">×</button></div>
+
+  <form id="recipe-import-form">
+    <div id="recipe-url-fields"><label>Recipe website or video link<input id="recipe-url" type="url" maxlength="2000" placeholder="https://…"></label><p>Supports recipe websites and public YouTube, Facebook, Instagram and TikTok metadata when available.</p></div>
+    <div id="recipe-social-fields" hidden>
+      <h3 id="recipe-social-title"></h3>
+      <p id="recipe-social-author"></p>
+      <a id="recipe-social-original" target="_blank" rel="noopener noreferrer">Open original video</a>
+      <p id="recipe-social-warning" role="status"></p>
+      <div id="recipe-social-links" hidden><h3>Linked recipe pages</h3><p>Try the recipe website first for the full ingredients and directions.</p><select id="recipe-linked-select" aria-label="Linked page"></select><button type="button" id="recipe-linked-import" class="secondary">Import selected page</button></div>
+      <label>Recipe description or transcript<textarea id="recipe-social-text" rows="8" maxlength="19000"></textarea></label>
+      <p>Paste the video transcript or missing ingredients here. For YouTube, open the original video and look for Show transcript when available. The app does not download social media video or audio.</p>
+      <button type="button" id="recipe-social-manual" class="secondary">Enter recipe manually</button>
+      <button type="button" id="recipe-social-back" class="secondary">Change link</button>
+    </div>
+    <div id="recipe-ai-fields"><p>Upload a short cooking video or paste its transcript/captions. Processing uses your configured local AI. Review the result before saving.</p><label>Video (MP4, MOV or WebM; up to 100 MiB / 5 minutes)<input id="recipe-video-file" type="file" accept="video/mp4,video/quicktime,video/webm"></label><label>Or paste transcript/captions<textarea id="recipe-transcript" rows="6" maxlength="20000"></textarea></label></div>
+    <div id="recipe-scan-fields" hidden>
+      <p>Photograph a handwritten recipe or ingredient list, cookbook page, recipe card or select a screenshot. Review the extracted ingredients and directions before saving.</p>
+      <div class="recipe-actions">
+        <button id="recipe-scan-take" class="primary" type="button">Take photo</button>
+        <button id="recipe-scan-choose" class="secondary" type="button">Choose photo</button>
+        <input id="recipe-scan-camera" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" aria-label="Take recipe photo" hidden>
+        <input id="recipe-scan-file" type="file" accept="image/jpeg,image/png,image/webp" aria-label="Choose recipe photo" hidden>
+      </div>
+      <img id="recipe-scan-preview" alt="Recipe photo to extract" hidden>
+    </div>
+    <details id="recipe-import-evidence" hidden><summary>Whisper transcript</summary><label>Review or correct the transcript<textarea id="recipe-import-extracted" rows="6" maxlength="20000"></textarea></label><button type="button" id="recipe-transcript-retry" class="secondary">Extract from this text instead</button></details>
+    <progress id="recipe-import-progress" hidden aria-label="Local AI processing"></progress>
+    <p id="recipe-import-status" role="status" aria-live="polite"></p>
+    <div class="recipe-actions"><button type="button" id="recipe-import-cancel" class="secondary">Cancel</button><button type="submit" id="recipe-import-submit" class="primary">Extract recipe</button></div>
+  </form>
+</dialog>
+<dialog id="recipe-detail" class="recipe-dialog dialog-dismissible" aria-label="Recipe details">
+  <div class="dialog-header"><button id="recipe-detail-close" type="button" data-dialog-dismiss aria-label="Close" title="Close">×</button></div>
+  <div class="recipe-actions"><button id="recipe-cook" class="primary" type="button">Start cooking</button><button id="recipe-plan" class="primary">Plan meal</button><button id="recipe-grocery" class="secondary">Add ingredients to groceries</button><button id="recipe-edit" class="secondary">Edit</button><button id="recipe-delete" class="secondary">Delete</button></div>
+  <div id="recipe-detail-body"></div>
+</dialog>
+<dialog id="recipe-grocery-dialog" class="recipe-dialog dialog-dismissible" aria-labelledby="recipe-grocery-title" data-dismiss-blocked-by="recipe-grocery-cancel">
+  <div class="dialog-header"><h2 id="recipe-grocery-title">Add ingredients to groceries</h2><button type="button" data-dialog-dismiss aria-label="Close pop-up" title="Close pop-up">×</button></div>
+
+  <form id="recipe-grocery-form">
+    <div class="form-cols"><label>Shopping week<select id="recipe-grocery-week" required></select></label><label>Servings<input id="recipe-grocery-servings" type="number" min="1" max="1000" step="1"></label></div>
+    <p id="recipe-grocery-note">Select ingredients you need. Amounts are scaled on addition when possible.</p>
+    <div class="recipe-actions"><button type="button" class="secondary" id="recipe-grocery-all">Select all</button><button type="button" class="secondary" id="recipe-grocery-none">Clear selection</button></div>
+    <div id="recipe-grocery-items"></div>
+    <p>These are additional shopping items, not a meal plan. Avoid adding ingredients you already planned to buy.</p>
+    <p id="recipe-grocery-status" role="status"></p>
+    <div class="recipe-actions"><button id="recipe-grocery-cancel" type="button" class="secondary">Cancel</button><button id="recipe-grocery-save" type="submit" class="primary">Add selected ingredients</button></div>
+  </form>
+</dialog>
+<dialog id="grocery-scan-dialog" class="recipe-dialog dialog-dismissible" aria-labelledby="grocery-scan-title" data-dismiss-blocked-by="grocery-scan-cancel">
+  <div class="dialog-header"><h2 id="grocery-scan-title">Scan shopping list</h2><button type="button" data-dialog-dismiss aria-label="Close pop-up" title="Close pop-up">×</button></div>
+
+  <p id="grocery-scan-week"></p>
+  <div id="grocery-scan-photo-controls">
+    <div class="form-cols">
+      <button id="grocery-scan-take" class="primary" type="button">Take photo</button>
+      <button id="grocery-scan-choose" class="secondary" type="button">Choose photo</button>
+      <input type="file" id="grocery-scan-camera" accept="image/jpeg,image/png,image/webp" capture="environment" aria-label="Take shopping list photo" hidden>
+      <input type="file" id="grocery-scan-file" accept="image/jpeg,image/png,image/webp" aria-label="Choose shopping list photo" hidden>
+    </div>
+    <img id="grocery-scan-preview" hidden alt="Shopping list photo to transcribe">
+    <button type="button" id="grocery-scan-run" class="secondary" disabled>Read list with local AI</button>
+  </div>
+  <p id="grocery-scan-status" role="status"></p>
+  <form id="grocery-scan-form">
+    <label>Review and edit items (one per line)<textarea id="grocery-scan-items" rows="8" maxlength="30099" placeholder="Milk&#10;2 avocados&#10;Paper towels"></textarea></label>
+    <p id="grocery-scan-notes" role="status"></p>
+    <div class="recipe-actions"><button id="grocery-scan-cancel" type="button" class="secondary">Cancel</button><button id="grocery-scan-save" type="submit" class="primary">Add to grocery list</button><button id="grocery-scan-shop" type="submit" class="secondary">Add &amp; shop Walmart</button></div>
+  </form>
+</dialog>
+<dialog id="walmart-dialog" class="recipe-dialog dialog-dismissible" aria-labelledby="walmart-title" data-dismiss-blocked-by="walmart-close">
+  <div class="dialog-header"><h2 id="walmart-title">Shop Walmart</h2><button type="button" data-dialog-dismiss aria-label="Close pop-up" title="Close pop-up">×</button></div>
+
+  <p>Review needed groceries, select products and choose package counts. Pantry and purchased items are excluded.</p>
+  <form id="walmart-form">
+    <div class="recipe-actions"><button id="walmart-all" type="button" class="secondary">Select all</button><button id="walmart-none" type="button" class="secondary">Clear selection</button><button id="walmart-find" type="button" class="secondary" hidden>Find matches</button></div>
+    <p id="walmart-search-note" hidden>Product search sends grocery names to your configured search service. Review package sizes and quantities; prices and local stock are confirmed on Walmart.</p>
+    <div id="walmart-items"></div>
+    <p id="walmart-status" role="status"></p>
+    <div class="recipe-actions"><button id="walmart-close" type="button" class="secondary">Close</button><button id="walmart-prepare" type="submit" class="primary">Prepare cart</button><a id="walmart-open" class="primary walmart-open" target="_blank" rel="noopener noreferrer" hidden>Open Walmart cart</a></div>
+  </form>
+</dialog>
+<dialog id="meal-editor" class="recipe-dialog dialog-dismissible" aria-labelledby="meal-editor-heading" data-dismiss-blocked-by="meal-save">
+  <div class="dialog-header"><h2 id="meal-editor-heading">Plan a meal</h2><button type="button" data-dialog-dismiss aria-label="Close pop-up" title="Close pop-up">×</button></div>
+
+  <form id="meal-form">
+    <div class="form-cols"><label>Date<input id="meal-date" type="date" required min="1900-01-01" max="2199-12-31"></label>
+      <label>Meal<select id="meal-slot"><option>Breakfast</option><option>Lunch</option><option>Dinner</option><option>Snack</option></select></label></div>
+    <label>Recipe<select id="meal-recipe"><option value="">Custom meal (no recipe)</option></select></label>
+    <label id="meal-custom-label">Meal name<input id="meal-custom" maxlength="180"></label>
+    <label>Servings<input id="meal-servings" type="number" min="1" max="1000" step="1" placeholder="Optional"></label>
+    <p id="meal-serving-note"></p>
+    <label>Notes<textarea id="meal-notes" rows="3" maxlength="1000"></textarea></label>
+    <p id="meal-editor-status" role="status"></p>
+    <div class="recipe-actions"><button id="meal-cancel" class="secondary" type="button">Cancel</button><button id="meal-save" class="primary" type="submit">Save meal</button></div>
+  </form>
+</dialog>
+<dialog id="meal-detail" class="recipe-dialog dialog-dismissible" aria-labelledby="meal-detail-title" data-dismiss-blocked-by="meal-delete">
+  <div class="dialog-header"><h2 id="meal-detail-title"></h2><button type="button" data-dialog-dismiss aria-label="Close pop-up" title="Close pop-up">×</button></div>
+  <p id="meal-detail-when"></p><p id="meal-detail-notes"></p>
+  <div class="recipe-actions"><button id="meal-cook" class="primary">Cook recipe</button><button id="meal-edit" class="secondary">Edit meal</button><button id="meal-delete" class="secondary">Remove meal</button><button id="meal-close" class="secondary">Close</button></div>
+  <p id="meal-detail-status" role="status"></p>
+</dialog>
+<dialog id="event-dialog" aria-labelledby="event-title" class="dialog-dismissible" data-dismiss-blocked-by="delete-event">
+  <div class="dialog-header"><h2 id="event-title"></h2><button type="button" data-dialog-dismiss aria-label="Close pop-up" title="Close pop-up">×</button></div>
+
+  <p id="event-calendar"></p>
+  <p id="event-when"></p>
+  <img id="event-holiday-art" alt="Leif Erikson Day celebration picture" hidden>
+  <div id="google-event-actions" hidden>
+    <button type="button" id="edit-event" class="touch-button">Edit</button>
+    <button type="button" id="delete-event" class="touch-button">Delete</button>
+    <p id="event-action-status" role="status"></p>
+  </div>
+  <form method="dialog"><button class="touch-button">Close</button></form>
+</dialog>
+<dialog id="google-event-dialog" aria-labelledby="google-event-heading" class="dialog-dismissible" data-dismiss-blocked-by="save-google-event">
+  <div class="dialog-header"><h2 id="google-event-heading">New event</h2><button type="button" data-dialog-dismiss aria-label="Close pop-up" title="Close pop-up">×</button></div>
+
+  <form id="google-event-form">
+    <label>Calendar<select id="google-event-calendar" required></select></label>
+    <label>Title<input id="google-event-title" maxlength="250" required></label>
+    <label class="check-line"><input id="google-event-all-day" type="checkbox"> All day</label>
+    <label>Starts<input id="google-event-start" required></label>
+    <label>Ends <span id="google-event-end-label"></span><input id="google-event-end" required></label>
+    <p id="google-event-status" role="status"></p>
+    <div class="event-editor-buttons"><button type="button" id="cancel-google-event" class="secondary">Cancel</button><button type="submit" class="primary" id="save-google-event">Save</button></div>
+  </form>
+</dialog>
+<dialog id="weather-radar-dialog" class="family-dialog dialog-dismissible" aria-labelledby="weather-radar-title">
+  <div class="dialog-header"><h2 id="weather-radar-title">Weather radar</h2><button type="button" data-dialog-dismiss aria-label="Close" title="Close">×</button></div>
+  <div class="radar-controls">
+    <label>Radar area<select id="radar-area">
+      <option value="SOUTHEAST">Southeast US</option>
+      <option value="KCAE">Columbia, SC (KCAE)</option>
+      <option value="KLTX">Wilmington area (KLTX)</option>
+      <option value="CONUS">Continental US</option>
+    </select></label>
+    <button type="button" id="radar-animation" class="secondary" aria-pressed="true">Loop</button>
+    <button type="button" id="radar-refresh" class="secondary">Refresh</button>
+  </div>
+  <img id="radar-image" alt="NOAA precipitation radar" referrerpolicy="no-referrer" hidden>
+  <p id="radar-status" role="status"></p>
+  <div class="radar-footer"><span>NOAA / National Weather Service · Observed radar</span><a href="https://radar.weather.gov/" target="_blank" rel="noopener noreferrer">Open interactive radar ↗</a></div>
+</dialog>
+<dialog id="family-editor" class="family-dialog dialog-dismissible" data-dismiss-blocked-by="family-submit" aria-labelledby="family-editor-title">
+  <div class="dialog-header"><h2 id="family-editor-title">Add or edit household item</h2><button type="button" data-dialog-dismiss aria-label="Close pop-up" title="Close pop-up">×</button></div>
+  <form id="family-form">
+
+    <label>Type<select id="family-kind"><option value="event">Calendar event</option><option value="grocery">Grocery item</option><option value="todo">To-do</option><option value="chore">Chore</option><option value="reminder">Reminder</option><option value="profile">Family member</option><option value="announcement">Announcement</option><option value="countdown">Countdown</option><option value="reward">Reward</option></select></label>
+    <label>Name / title<input id="family-title" required maxlength="100"></label>
+    <div id="family-task-fields" hidden>
+      <label>List<input id="family-list-name" value="Household" maxlength="60" list="family-list-options"></label>
+      <datalist id="family-list-options"><option>Household</option><option>Personal</option><option>Weekend</option></datalist>
+      <label>Assign to<select id="family-assignee"></select></label>
+      <label>Points for completing (assigned member)<input type="number" id="family-points" min="0" max="10000" value="0"></label>
+      <label>Repeat<select id="family-repeat"><option value="once">Once</option><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option></select></label>
+    </div>
+    <label id="family-date-label" hidden>Date<input type="date" id="family-date"></label>
+    <div id="family-profile-fields" hidden>
+      <label>Avatar (emoji or initials)<input id="family-avatar" maxlength="16"></label>
+      <label>Color<input id="family-color" type="color" value="#a8d4ff"></label>
+      <fieldset><legend>Calendars</legend><div id="family-calendar-choices"></div></fieldset>
+    </div>
+    <label id="family-cost-label" hidden>Reward cost (points)<input type="number" id="family-cost" min="1" max="10000" value="50"></label>
+    <label id="family-body-label" hidden>Message<textarea id="family-body" maxlength="500"></textarea></label>
+    <p id="family-editor-status" role="status"></p>
+    <div class="event-editor-buttons"><button type="button" id="family-cancel" class="secondary">Cancel</button><button type="submit" id="family-submit" class="primary">Save</button></div>
+  </form>
+</dialog>
+<dialog id="timer-dialog" class="family-dialog dialog-dismissible" aria-labelledby="timer-dialog-title">
+  <div class="dialog-header"><h2 id="timer-dialog-title">Kitchen timer</h2><button type="button" data-dialog-dismiss aria-label="Close pop-up" title="Close pop-up">×</button></div>
+  <form id="timer-form"><div id="timer-readout" aria-live="off">00:00</div>
+    <div class="timer-presets"><button type="button" data-minutes="1" class="secondary">1 min</button><button type="button" data-minutes="5" class="secondary">5 min</button><button type="button" data-minutes="10" class="secondary">10 min</button><button type="button" data-minutes="20" class="secondary">20 min</button></div>
+    <label>Minutes<input type="number" id="timer-minutes" min="0" max="1440" value="5" required></label><label>Seconds<input type="number" id="timer-seconds" min="0" max="59" value="0" required></label>
+    <p id="timer-status" role="status"></p><div class="event-editor-buttons"><button id="timer-cancel" type="button" class="secondary">Clear timer</button><button id="timer-close" type="button" class="secondary">Close</button><button type="submit" class="primary">Start</button></div>
+  </form>
+</dialog>
+<dialog id="voice-dialog" class="family-dialog dialog-dismissible" aria-labelledby="voice-dialog-title">
+  <div class="dialog-header"><h2 id="voice-dialog-title">Local assistant</h2><button type="button" data-dialog-dismiss aria-label="Close pop-up" title="Close pop-up">×</button></div>
+  <p>Type or record a question or command. Your configured local Ollama and Speaches services handle AI requests.</p>
+  <label>Microphone<select id="voice-device"><option value="">System default microphone</option></select></label>
+  <div class="voice-meter-line"><meter id="voice-meter" min="0" max="100" value="0" aria-label="Microphone signal level"></meter><span id="voice-level">Not recording</span></div>
+  <button type="button" class="primary" id="voice-record">Start listening</button>
+  <div id="voice-playback" hidden><label for="voice-audio">Listen to your recording</label><audio id="voice-audio" controls preload="metadata"></audio><a id="voice-download" download="microphone-test.webm">Download recording</a><p id="voice-diagnostics"></p></div>
+  <label>Question or command<input id="voice-text" maxlength="1500" placeholder="What is on today’s calendar?"></label>
+  <label class="check-line"><input type="checkbox" id="assistant-context"> Include today's loaded events, weather, meals and active cooking step in AI request</label>
+  <p id="voice-status" role="status"></p><div id="assistant-answer" aria-live="polite" hidden></div>
+  <div class="event-editor-buttons"><button type="button" class="secondary" id="voice-close">Close</button><button type="button" class="primary" id="assistant-ask">Send</button></div>
+</dialog>
+<dialog id="converter-dialog" class="family-dialog dialog-dismissible" aria-labelledby="converter-title">
+  <div class="dialog-header"><h2 id="converter-title">Kitchen converter</h2><button type="button" data-dialog-dismiss aria-label="Close pop-up" title="Close pop-up">×</button></div>
+
+  <label>Measurement<select id="convert-kind"><option value="volume">Volume (US)</option><option value="mass">Weight</option><option value="temperature">Temperature</option></select></label>
+  <label>Amount<input type="number" id="convert-amount" value="1" step="any"></label>
+  <div class="form-cols"><label>From<select id="convert-from"></select></label><label>To<select id="convert-to"></select></label></div>
+  <output id="convert-result" aria-live="polite"></output><p>Volume and weight are separate: cups to grams depends on the ingredient.</p>
+  <form method="dialog"><button class="secondary">Close</button></form>
+</dialog>
+<dialog id="astronomy-dialog" class="family-dialog dialog-dismissible" aria-labelledby="astronomy-title">
+  <div class="dialog-header"><h2 id="astronomy-title">Space · Night sky</h2><button type="button" data-dialog-dismiss aria-label="Close pop-up" title="Close pop-up">×</button></div>
+  <div id="astronomy-details"></div>
+  <form method="dialog"><button class="secondary">Close</button></form>
+</dialog>
+<dialog id="cooking-dialog" class="family-dialog dialog-dismissible" aria-labelledby="cooking-title">
+  <div class="dialog-header"><h2 id="cooking-title">Cooking</h2><button id="cooking-close" type="button" data-dialog-dismiss aria-label="Exit" title="Exit">×</button></div>
+  <div id="cooking-progress"></div><p id="cooking-step"></p>
+  <div class="cooking-controls"><button type="button" id="cooking-prev" class="secondary">Previous</button><button type="button" id="cooking-next" class="primary">Next step</button></div>
+  <div class="cooking-controls"><button type="button" id="cooking-timer" class="secondary">Set timer</button><button type="button" id="cooking-voice" class="secondary">Assistant</button><button type="button" id="cooking-convert" class="secondary">Convert</button></div>
+  <details><summary>Ingredients</summary><ul id="cooking-ingredients"></ul></details>
+  <p id="cooking-timer-state" role="status"></p>
+  <p id="cooking-note"></p>
+</dialog>
+<button id="photo-frame" hidden aria-label="Exit screensaver">
+  <img id="frame-photo" alt="">
+  <span id="frame-weather" class="weather-backdrop" aria-hidden="true" hidden></span>
+  <span class="frame-overlay">
+    <span id="frame-clock"></span>
+    <span id="frame-date"></span>
+    <span id="frame-weather-info" hidden></span>
+  </span>
+  <span class="frame-hint">Touch to return</span>
+</button>
 <div id="sleep" hidden></div>
+<script src="dialogs.js"></script>
+<script src="household.js"></script>
+<script src="google.js"></script>
+<script src="recipes.js"></script>
+<script src="meals.js"></script>
+<script src="weather-background.js"></script>
+<script src="weather-radar.js"></script>
+<script src="family.js"></script>
+<script src="extras.js"></script>
+<script src="wake.js"></script>
+<script src="camera-keyboard.js"></script>
+<script src="device-maintenance.js"></script>
 <script src="app.js"></script>
+<script src="keyboard.js"></script>
 </body>
 </html>
