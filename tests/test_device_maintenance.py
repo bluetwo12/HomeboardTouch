@@ -1,4 +1,5 @@
 import json
+import os
 from pathlib import Path
 from http.client import HTTPConnection
 from http.server import ThreadingHTTPServer
@@ -63,18 +64,31 @@ class MaintenanceTests(unittest.TestCase):
             proc = Path(d)
             profile = Path("/home/pi/.homeboard-kiosk")
             args = ["chromium", "--kiosk", f"--user-data-dir={profile}"]
-            for pid, argv, exe in (
-                (1, args, "/usr/bin/chromium"),
-                (2, args + ["--type=renderer"], "/usr/bin/chromium"),
-                (3, ["chromium", "--kiosk", "--user-data-dir=/tmp/other"], "/usr/bin/chromium"),
-                (4, args, "/usr/bin/python"),
-                (5, args[0:1] + args[2:], "/usr/bin/chromium"),
+            for pid, argv, exe, comm, uid in (
+                (1, args, "/usr/bin/chromium", "chromium", os.getuid()),
+                (2, args + ["--type=renderer"], "/usr/bin/chromium", "chromium", os.getuid()),
+                (3, ["chromium", "--kiosk", "--user-data-dir=/tmp/other"], "/usr/bin/chromium", "chromium", os.getuid()),
+                (4, args, "/usr/bin/python", "chromium", os.getuid()),
+                (5, args[0:1] + args[2:], "/usr/bin/chromium", "chromium", os.getuid()),
+                (6, args, "/usr/bin/chromium", "chromium", os.getuid()),
+                (7, args, "/usr/bin/chromium", "chromium", os.getuid()+1),
+                (8, args, "/usr/bin/chromium", "python", os.getuid()),
+                (9, ["python"]+args[1:], "/usr/bin/chromium", "chromium", os.getuid()),
             ):
                 directory = proc / str(pid)
                 directory.mkdir()
+                (directory / "status").write_text(f"Name: {comm}\nUid: {uid} {uid} {uid} {uid}\n")
+                (directory / "comm").write_text(comm+"\n")
                 (directory / "cmdline").write_bytes(("\0".join(argv) + "\0").encode())
                 (directory / "exe").symlink_to(exe)
-            self.assertEqual(list(kiosk_processes(profile, proc)), [1])
+            self.assertEqual(sorted(kiosk_processes(profile, proc)), [1, 6])
+            readlink = os.readlink
+            def protected_exe(path):
+                if Path(path).parent.name in {"6", "7", "8", "9"}:
+                    raise PermissionError("Chromium is non-dumpable")
+                return readlink(path)
+            with patch("pi.device_maintenance.os.readlink", side_effect=protected_exe):
+                self.assertEqual(sorted(kiosk_processes(profile, proc)), [1, 6])
 
     def test_reboot_approved_command_only(self):
         with patch("pi.device_maintenance.subprocess.run") as run:

@@ -57,18 +57,33 @@ def device_status():
 def kiosk_processes(profile, proc=Path("/proc")):
     """Match only same-user Chromium browser parents in the dedicated kiosk profile."""
     profile_arg = f"--user-data-dir={profile}"
+    browser_names = {"chromium", "chrome", "chromium-browser"}
     for entry in proc.iterdir():
         if not entry.name.isdecimal():
             continue
         try:
-            if entry.stat().st_uid != os.getuid():
+            # Chromium can be non-dumpable: /proc/PID/exe may be unreadable
+            # even to its owner. Uid in status is the actual process identity.
+            status = (entry / "status").read_text()
+            uids = re.search(r"^Uid:\s+(\d+)\s+(\d+)", status, re.M)
+            if not uids or tuple(map(int, uids.groups())) != (os.getuid(), os.geteuid()):
                 continue
             args = (entry / "cmdline").read_bytes().decode(errors="replace").split("\0")
-            exe = Path(os.readlink(entry / "exe")).name
-            if (exe in {"chromium", "chrome", "chromium-browser"} and
-                    "--kiosk" in args and profile_arg in args and
-                    not any(a.startswith("--type=") for a in args)):
-                yield int(entry.name)
+            if ((entry / "comm").read_text().strip() not in browser_names or
+                    Path(args[0]).name not in browser_names or
+                    "--kiosk" not in args or profile_arg not in args or
+                    any(a.startswith("--type=") for a in args)):
+                continue
+            try:
+                exe = Path(os.readlink(entry / "exe")).name
+            except PermissionError:
+                # Verified same UID, comm, argv[0], kiosk and exact profile
+                # above. Never fall back to closing an arbitrary window.
+                pass
+            else:
+                if exe not in browser_names:
+                    continue
+            yield int(entry.name)
         except OSError:
             continue
 
