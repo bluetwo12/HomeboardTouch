@@ -81,14 +81,29 @@ class MaintenanceTests(unittest.TestCase):
                 (directory / "comm").write_text(comm+"\n")
                 (directory / "cmdline").write_bytes(("\0".join(argv) + "\0").encode())
                 (directory / "exe").symlink_to(exe)
-            self.assertEqual(sorted(kiosk_processes(profile, proc)), [1, 6])
+            # Pi Chromium rewrites /proc/PID/cmdline as a single process
+            # title. Match the exact kiosk profile even in that representation.
+            for pid, title in (
+                (10, f"/usr/lib/chromium/chromium --ozone-platform=wayland --kiosk --user-data-dir={profile} https://homeboard.example/?kiosk=1"),
+                (11, f"/usr/lib/chromium/chromium --kiosk --user-data-dir={profile}-other"),
+                (12, f"/usr/lib/chromium/chromium --kiosk --user-data-dir={profile} --type=renderer"),
+                (13, f"/usr/lib/chromium/chromium --user-data-dir={profile}"),
+            ):
+                directory = proc / str(pid)
+                directory.mkdir()
+                uid = os.getuid()
+                (directory / "status").write_text(f"Name: chromium\nUid: {uid} {uid} {uid} {uid}\n")
+                (directory / "comm").write_text("chromium\n")
+                (directory / "cmdline").write_bytes((title+"\0"*10).encode())
+                (directory / "exe").symlink_to("/usr/lib/chromium/chromium")
+            self.assertEqual(sorted(kiosk_processes(profile, proc)), [1, 6, 10])
             readlink = os.readlink
             def protected_exe(path):
                 if Path(path).parent.name in {"6", "7", "8", "9"}:
                     raise PermissionError("Chromium is non-dumpable")
                 return readlink(path)
             with patch("pi.device_maintenance.os.readlink", side_effect=protected_exe):
-                self.assertEqual(sorted(kiosk_processes(profile, proc)), [1, 6])
+                self.assertEqual(sorted(kiosk_processes(profile, proc)), [1, 6, 10])
 
     def test_reboot_approved_command_only(self):
         with patch("pi.device_maintenance.subprocess.run") as run:

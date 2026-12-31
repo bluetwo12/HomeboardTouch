@@ -68,7 +68,14 @@ def kiosk_processes(profile, proc=Path("/proc")):
             uids = re.search(r"^Uid:\s+(\d+)\s+(\d+)", status, re.M)
             if not uids or tuple(map(int, uids.groups())) != (os.getuid(), os.geteuid()):
                 continue
-            args = (entry / "cmdline").read_bytes().decode(errors="replace").split("\0")
+            args = (entry / "cmdline").read_bytes().decode(errors="replace").rstrip("\0").split("\0")
+            # Some Chromium builds overwrite argv with a space-separated
+            # process title. The installed profile path has no spaces;
+            # match its exact token (never use a substring or execute it).
+            if len(args) == 1:
+                args = args[0].split()
+            if not args:
+                continue
             if ((entry / "comm").read_text().strip() not in browser_names or
                     Path(args[0]).name not in browser_names or
                     "--kiosk" not in args or profile_arg not in args or
