@@ -184,8 +184,8 @@ html[data-theme]:not([data-theme="legacy"])[data-image="true"] #board { --fg:#ff
 html[data-theme]:not([data-theme="legacy"]) #dow div { color:var(--muted); font-size:clamp(14px,1.05vw,22px); font-weight:600; padding:.55vw 0; }
 html[data-theme]:not([data-theme="legacy"]) .day { border:1px solid var(--line); border-radius:9px; padding:4px; }
 html[data-theme]:not([data-theme="legacy"]) #grid { gap:5px; }
-html[data-theme]:not([data-theme="legacy"]) .num { font-size:clamp(22px,3vw,60px); height:clamp(36px,4.3vw,86px); font-weight:500; font-variant-numeric:tabular-nums; }
-html[data-theme]:not([data-theme="legacy"]) .day.today .num span { color:var(--accent-ink); width:clamp(30px,3.8vw,76px); height:clamp(30px,3.8vw,76px); }
+html[data-theme]:not([data-theme="legacy"]) .num { font-weight:500; font-variant-numeric:tabular-nums; }
+html[data-theme]:not([data-theme="legacy"]) .day.today .num span { color:var(--accent-ink); }
 html[data-theme]:not([data-theme="legacy"]) .bar { color:white; border-radius:4px; }
 html[data-theme]:not([data-theme="legacy"]) .card { padding:.7vw; border-radius:12px; background:var(--hh-surface); color:var(--hh-ink); border:1px solid var(--hh-line); }
 html[data-theme]:not([data-theme="legacy"]) #side { gap:7px; --fg:var(--hh-ink); --muted:var(--hh-muted); --line:var(--hh-line); text-shadow:none; }
@@ -218,10 +218,6 @@ html[data-theme]:not([data-theme="legacy"]) #navigation button:focus-visible,htm
   html[data-theme]:not([data-theme="legacy"]) #side { overflow-y:auto; overflow-x:hidden; }
   html[data-theme]:not([data-theme="legacy"]) #steps { width:min(13vw,18vh); height:min(13vw,18vh); margin:.35vw auto; flex-shrink:0; }
   html[data-theme]:not([data-theme="legacy"]) #clock { font-size:min(4.2vw,8vh); }
-}
-@media(min-width:701px) {
-  html[data-theme]:not([data-theme="legacy"]) .fixed-month .num { height:clamp(26px,calc(31vh / var(--calendar-rows)),60px); font-size:clamp(20px,calc(24vh / var(--calendar-rows)),46px); }
-  html[data-theme]:not([data-theme="legacy"]) .fixed-month .day.today .num span { width:clamp(26px,calc(30vh / var(--calendar-rows)),58px); height:clamp(26px,calc(30vh / var(--calendar-rows)),58px); }
 }
 #recipe-grocery-items { display:grid; gap:4px; }
 #recipe-grocery-items .check-line { margin:0; padding:8px; border-bottom:1px solid var(--hh-line); }

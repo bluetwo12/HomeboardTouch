@@ -35,12 +35,12 @@ body.kiosk, body.kiosk * { cursor: none !important; }
 .day { display: flex; flex-direction: column; min-height: 0; overflow: hidden; padding: 0 1px; }
 .day.past { opacity: .5; }
 .num {
-  font-size: 4vw; font-weight: 400; line-height: 1; text-align: center;
-  height: 6.2vw; display: flex; align-items: center; justify-content: center;
+  font-size: clamp(20px,2.1vw,38px); font-weight: 400; line-height: 1; text-align: center;
+  height: clamp(30px,2.8vw,48px); display: flex; align-items: center; justify-content: center;
 }
 .num span { display: inline-flex; align-items: center; justify-content: center; }
 .day.today .num span {
-  background: var(--today); border-radius: 50%; width: 5.4vw; height: 5.4vw; text-shadow: none;
+  background: var(--today); border-radius: 50%; width: clamp(28px,2.6vw,44px); height: clamp(28px,2.6vw,44px); text-shadow: none;
 }
 .num.month { color: var(--muted); }
 .wx {
@@ -194,8 +194,9 @@ body.kiosk, body.kiosk * { cursor: none !important; }
 .fixed-month .day.past { opacity:1; }
 .fixed-month .day.outside-month { opacity:.55; }
 @media(min-width:701px) {
-  .fixed-month .num { height:clamp(26px,calc(31vh / var(--calendar-rows)),60px); font-size:clamp(20px,calc(24vh / var(--calendar-rows)),46px); flex-shrink:0; }
-  .fixed-month .day.today .num span { width:clamp(26px,calc(30vh / var(--calendar-rows)),58px); height:clamp(26px,calc(30vh / var(--calendar-rows)),58px); }
+  /* Reserve more vertical space for events, even in six-week months. */
+  .fixed-month .num { height:clamp(26px,calc(18vh / var(--calendar-rows)),40px); font-size:clamp(17px,calc(13vh / var(--calendar-rows)),32px); flex-shrink:0; }
+  .fixed-month .day.today .num span { width:clamp(24px,calc(17vh / var(--calendar-rows)),38px); height:clamp(24px,calc(17vh / var(--calendar-rows)),38px); }
   .fixed-month .wx { flex-shrink:0; min-height:0; }
 }
 @media(max-width:700px) {

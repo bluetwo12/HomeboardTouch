@@ -56,6 +56,16 @@ const assert=require('node:assert/strict');
   assert.equal(await page.locator('#weather-scene .wx-sun').evaluate(node=>getComputedStyle(node).animationName),'none');
   await page.emulateMedia({reducedMotion:'no-preference'});
   assert.ok([28,35,42].includes(await page.locator('#grid .day').count()));
+  // Compact date labels reserve room for events; touch targets stay usable.
+  if(width>700){
+    const dateHeight=await page.locator('.day.today .num').evaluate(node=>node.getBoundingClientRect().height);
+    assert.ok(dateHeight<=41, 'Calendar date header should be compact');
+    const todayHighlight=await page.locator('.day.today .num span').first().evaluate(node=>node.getBoundingClientRect().height);
+    assert.ok(todayHighlight<=dateHeight, 'Today badge should fit inside date header');
+    const eventHeight=await page.getByRole('button',{name:'📚 Book Club',exact:true}).evaluate(node=>node.getBoundingClientRect().height);
+    assert.ok(eventHeight>=44, 'Touch calendar events should retain 44px targets');
+  }
+
   const currentMonth=await page.locator('#calendar-month').textContent();
   await page.getByRole('button',{name:'Next month',exact:true}).tap();
   await page.waitForFunction(label=>document.querySelector('#calendar-month').textContent!==label && document.querySelector('#grid .day'),currentMonth);
