@@ -1,4 +1,4 @@
-// Maintenance commands stay on the kiosk device; never send the PIN to Unraid.
+// Maintenance commands stay on the kiosk device, never on Unraid.
 const MAINTENANCE_URL = "http://127.0.0.1:8767";
 let maintenancePending = "", maintenanceBusy = false, maintenanceGeneration = 0;
 const maintenanceButtons = ["maintenance-status-button","maintenance-reload","maintenance-exit","maintenance-reboot"];
@@ -9,7 +9,6 @@ function maintenanceMessage(message) { $("maintenance-message").textContent = me
 function clearDeviceMaintenance() {
   maintenanceGeneration++;
   maintenancePending = "";
-  $("maintenance-pin").value = "";
   $("maintenance-confirm").hidden = true;
   $("maintenance-data").hidden = true;
   maintenanceMessage("");
@@ -31,27 +30,24 @@ function renderMaintenanceStatus(data) {
 }
 async function runMaintenance(action) {
   if (!maintenanceAvailable() || maintenanceBusy || !["status","reload","exit","reboot"].includes(action)) return;
-  let pin = $("maintenance-pin").value;
-  if (!/^[0-9]{8}$/.test(pin)) return maintenanceMessage("Enter your eight-digit Pi maintenance PIN.");
+  if (action !== "status" && maintenancePending !== action) return;
   const generation = ++maintenanceGeneration;
-  $("maintenance-pin").value = "";
   $("maintenance-confirm").hidden = true;
   maintenancePending = "";
+  if (action === "reload") { location.reload(); return; }
   maintenanceSetBusy(true);
   maintenanceMessage("Contacting this Pi…");
   try {
-    const response = await fetch(MAINTENANCE_URL + "/" + (action === "reload" ? "status" : action), {
+    const response = await fetch(MAINTENANCE_URL + "/" + action, {
       method:"POST", mode:"cors", credentials:"omit", cache:"no-store",
-      targetAddressSpace:"loopback", headers:{"Content-Type":"application/json","X-Homeboard-Maintenance-Pin":pin},
+      targetAddressSpace:"loopback", headers:{"Content-Type":"application/json","X-Homeboard-Maintenance":"1"},
       body:"{}", signal:AbortSignal.timeout(12000)
     });
-    pin = "";
     const result = await response.json();
     if (generation !== maintenanceGeneration || !maintenanceAvailable()) return;
     if (!response.ok) throw new Error(result.error || "Maintenance request failed.");
-    if (action === "status" || action === "reload") {
+    if (action === "status") {
       if (!result.device) throw new Error("Unexpected Pi response.");
-      if (action === "reload") { location.reload(); return; }
       renderMaintenanceStatus(result.device);
       maintenanceMessage("Device status updated.");
     } else {
@@ -63,11 +59,10 @@ async function runMaintenance(action) {
       const advice = action === "exit" || action === "reboot" ? " Check whether the action already occurred before trying again." : " Check that the Pi maintenance helper is running and allow local network access if prompted.";
       maintenanceMessage((error.message || "Pi unavailable.") + advice);
     }
-  } finally { pin = ""; maintenanceSetBusy(false); }
+  } finally { maintenanceSetBusy(false); }
 }
 function confirmMaintenance(action) {
   if (!maintenanceAvailable() || maintenanceBusy) return;
-  if (!/^[0-9]{8}$/.test($("maintenance-pin").value)) return maintenanceMessage("Enter your eight-digit Pi maintenance PIN.");
   const messages = {
     reload:"Reload the dashboard? Unsaved edits and active timers may be interrupted.",
     exit:"Close the kiosk browser and return to the Pi desktop? Tap the HomeBoardTouch desktop shortcut to return.",
@@ -86,7 +81,7 @@ function initDeviceMaintenance() {
   $("maintenance-exit").onclick = () => confirmMaintenance("exit");
   $("maintenance-reboot").onclick = () => confirmMaintenance("reboot");
   $("maintenance-confirm-yes").onclick = () => runMaintenance(maintenancePending);
-  $("maintenance-confirm-no").onclick = () => { maintenancePending = ""; $("maintenance-confirm").hidden = true; $("maintenance-pin").value = ""; };
+  $("maintenance-confirm-no").onclick = () => { maintenancePending = ""; $("maintenance-confirm").hidden = true; };
   document.addEventListener("visibilitychange", () => { if(document.hidden) clearDeviceMaintenance(); });
   window.addEventListener("pagehide",clearDeviceMaintenance);
 }

@@ -43,6 +43,5 @@ systemctl --user daemon-reload
 systemctl --user enable homeboard-device-maintenance
 systemctl --user restart homeboard-device-maintenance
 systemctl --user is-active homeboard-device-maintenance
-echo "To see your private eight-digit maintenance PIN on the Pi, run:"
-echo 'cat ~/.config/homeboard/maintenance-pin'
-echo "Keep the PIN private. Enter it in HomeBoardTouch → Settings → Device maintenance."
+echo "Open HomeBoardTouch → Settings → Device maintenance. No PIN is needed."
+echo "Use the HomeBoardTouch desktop shortcut to return to kiosk mode."

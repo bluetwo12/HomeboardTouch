@@ -32,7 +32,7 @@ requirements.
 | Appearance | Light or dark themes, plain or photo backgrounds, live weather backgrounds, seasonal decorations that layer over the weather, configurable sidebar widgets and a 12/24-hour clock with full AM/PM labels. |
 | Photo frame | Local photo uploads, slideshow with time/date, or an animated weather screensaver. |
 | Cameras | Optional shortcut to an existing HTTPS Blue Iris website; view in an embedded panel when permitted or in a separate tab on non-kiosk devices. Blue Iris retains its own sign-in, live feeds and alert playback. |
-| Pi device maintenance | Optional local PIN-protected device status (Wi-Fi, IP, CPU temperature and memory), dashboard reload, kiosk exit and Pi reboot. [Setup instructions](docs/DISPLAY.md#pi-device-maintenance). |
+| Pi device maintenance | Optional local device status (Wi-Fi, IP, CPU temperature and memory), dashboard reload, kiosk exit and Pi reboot. [Setup instructions](docs/DISPLAY.md#pi-device-maintenance). |
 | Local assistant | Type or speak a request. Explicit supported commands are handled directly by HomeBoardTouch; general questions use optional local Ollama. Speaches supplies speech-to-text and spoken responses. An optional Pi wake helper supports hands-free activation. |
 | Optional legacy widgets | Fitbit steps, Spotify now playing/controls and Gmail-based package deliveries. Hide and rearrange widgets without removing their configuration. |
 

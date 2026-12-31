@@ -1,5 +1,4 @@
 import json
-import os
 from pathlib import Path
 from http.client import HTTPConnection
 from http.server import ThreadingHTTPServer
@@ -8,16 +7,15 @@ import threading
 import unittest
 from unittest.mock import patch
 
-from pi.device_maintenance import handler_for, local_pin, kiosk_processes, reboot_pi
+from pi.device_maintenance import handler_for, kiosk_processes, reboot_pi
 
 
 class MaintenanceTests(unittest.TestCase):
     def setUp(self):
         self.actions = []
         self.origin = "https://homeboard.example"
-        self.pin = "01234567"
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), handler_for(
-            self.origin, self.pin, lambda: {"temperature_c": 44},
+            self.origin, lambda: {"temperature_c": 44},
             lambda: self.actions.append("exit"), lambda: self.actions.append("reboot")))
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
@@ -26,7 +24,7 @@ class MaintenanceTests(unittest.TestCase):
 
     def post(self, path, data=None, **overrides):
         headers = {"Origin": self.origin, "Host": "127.0.0.1:8767",
-                   "Content-Type": "application/json", "X-Homeboard-Maintenance-Pin": self.pin}
+                   "Content-Type": "application/json", "X-Homeboard-Maintenance": "1"}
         headers.update(overrides)
         conn = HTTPConnection("127.0.0.1", self.server.server_port, timeout=5)
         try:
@@ -36,7 +34,7 @@ class MaintenanceTests(unittest.TestCase):
         finally:
             conn.close()
 
-    def test_only_pin_protected_fixed_actions(self):
+    def test_only_origin_restricted_fixed_actions(self):
         self.assertEqual(self.post("/status")[1], {"device": {"temperature_c": 44}})
         self.assertEqual(self.post("/exit")[0], 200)
         self.assertEqual(self.post("/reboot")[0], 200)
@@ -50,23 +48,15 @@ class MaintenanceTests(unittest.TestCase):
             self.assertNotIn("Access-Control-Allow-Origin", result[2])
         self.assertEqual(self.actions, ["exit", "reboot"])
 
-    def test_pin_lockout(self):
-        for i in range(4):
-            self.assertEqual(self.post("/exit", **{"X-Homeboard-Maintenance-Pin":"00000000"})[0], 403)
-        self.assertEqual(self.post("/exit", **{"X-Homeboard-Maintenance-Pin":"00000000"})[0], 429)
-        self.assertEqual(self.post("/exit")[0], 429)
+    def test_header_and_json_required(self):
+        for headers in (
+            {"X-Homeboard-Maintenance": ""},
+            {"X-Homeboard-Maintenance": "wrong"},
+            {"Content-Type": "text/plain"},
+        ):
+            self.assertIn(self.post("/reboot", **headers)[0], (403, 404))
+        self.assertEqual(self.post("/reboot", {"command": "not allowed"})[0], 400)
         self.assertEqual(self.actions, [])
-
-    def test_pin_file_private_and_stable(self):
-        with tempfile.TemporaryDirectory() as d:
-            path = Path(d) / "pin"
-            pin = local_pin(path)
-            self.assertRegex(pin, r"^[0-9]{8}$")
-            self.assertEqual(local_pin(path), pin)
-            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
-            os.chmod(path, 0o644)
-            with self.assertRaises(ValueError):
-                local_pin(path)
 
     def test_only_dedicated_kiosk_process(self):
         with tempfile.TemporaryDirectory() as d:

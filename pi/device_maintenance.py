@@ -1,43 +1,19 @@
 #!/usr/bin/env python3
-"""PIN-protected, loopback-only maintenance for the dedicated Pi kiosk profile."""
+"""Origin-restricted, loopback-only maintenance for the dedicated Pi kiosk profile."""
 import argparse
-import hmac
 import json
 import os
 from pathlib import Path
 import re
-import secrets
 import signal
-import stat
 import subprocess
 import threading
-import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 
 HOST = "127.0.0.1"
 PORT = 8767
 ACTIONS = {"/status", "/exit", "/reboot"}
-PIN_PATTERN = re.compile(r"[0-9]{8}", re.ASCII)
-
-
-def local_pin(path):
-    path = Path(path).expanduser()
-    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    try:
-        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    except FileExistsError:
-        pass
-    else:
-        with os.fdopen(fd, "w") as f:
-            f.write(f"{secrets.randbelow(100_000_000):08d}\n")
-    info = path.lstat()
-    if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
-        raise ValueError("Maintenance PIN must be a private regular file owned by the desktop user.")
-    pin = path.read_text().strip()
-    if not PIN_PATTERN.fullmatch(pin):
-        raise ValueError("Maintenance PIN must be eight digits.")
-    return pin
 
 
 def output(args):
@@ -114,10 +90,7 @@ def reboot_pi():
         raise RuntimeError("The Pi denied the reboot or the command failed. Use SSH: sudo reboot.") from None
 
 
-def handler_for(origin, pin, status=device_status, exit_action=exit_kiosk, reboot_action=reboot_pi):
-    lock = threading.Lock()
-    failed = 0
-    locked_until = 0.0
+def handler_for(origin, status=device_status, exit_action=exit_kiosk, reboot_action=reboot_pi):
     action_lock = threading.Lock()
 
     class Handler(BaseHTTPRequestHandler):
@@ -126,7 +99,7 @@ def handler_for(origin, pin, status=device_status, exit_action=exit_kiosk, reboo
             self.connection.settimeout(5)
 
         def log_message(self, *args):
-            pass  # Never log PINs.
+            pass  # Keep local maintenance requests out of logs.
 
         def allowed(self):
             return self.headers.get("Origin") == origin and self.headers.get("Host") == f"{HOST}:{PORT}"
@@ -138,7 +111,7 @@ def handler_for(origin, pin, status=device_status, exit_action=exit_kiosk, reboo
                 self.send_header("Access-Control-Allow-Origin", origin)
                 self.send_header("Vary", "Origin")
                 self.send_header("Access-Control-Allow-Methods", "POST, OPTIONS")
-                self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Homeboard-Maintenance-Pin")
+                self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Homeboard-Maintenance")
                 self.send_header("Access-Control-Allow-Private-Network", "true")
             self.send_header("Cache-Control", "no-store")
             self.send_header("Content-Type", "application/json")
@@ -153,9 +126,10 @@ def handler_for(origin, pin, status=device_status, exit_action=exit_kiosk, reboo
             self.reply(200 if self.allowed() and self.path in ACTIONS else 403)
 
         def do_POST(self):
-            nonlocal failed, locked_until
             if not self.allowed():
                 return self.reply(403, {"error": "Incorrect device origin."})
+            if self.headers.get("X-Homeboard-Maintenance") != "1":
+                return self.reply(403, {"error": "Missing maintenance request header."})
             if self.path not in ACTIONS or self.headers.get_content_type() != "application/json":
                 return self.reply(404, {"error": "Unknown maintenance request."})
             try:
@@ -164,19 +138,6 @@ def handler_for(origin, pin, status=device_status, exit_action=exit_kiosk, reboo
                     raise ValueError
             except (ValueError, TypeError, OSError):
                 return self.reply(400, {"error": "Invalid maintenance request."})
-            supplied = self.headers.get("X-Homeboard-Maintenance-Pin", "")
-            with lock:
-                now = time.monotonic()
-                if now < locked_until:
-                    return self.reply(429, {"error": "Too many incorrect PINs. Wait five minutes."})
-                if not PIN_PATTERN.fullmatch(supplied) or not hmac.compare_digest(supplied, pin):
-                    failed += 1
-                    if failed >= 5:
-                        failed = 0
-                        locked_until = now + 300
-                        return self.reply(429, {"error": "Too many incorrect PINs. Wait five minutes."})
-                    return self.reply(403, {"error": "Incorrect maintenance PIN."})
-                failed = 0
             if not action_lock.acquire(blocking=False):
                 return self.reply(409, {"error": "Another maintenance request is running."})
             try:
@@ -197,14 +158,12 @@ def handler_for(origin, pin, status=device_status, exit_action=exit_kiosk, reboo
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--origin", required=True)
-    parser.add_argument("--pin-file", default="~/.config/homeboard/maintenance-pin")
     args = parser.parse_args()
     parts = urlsplit(args.origin)
     if (parts.scheme != "https" or not parts.hostname or parts.username or parts.password
             or parts.path or parts.query or parts.fragment):
         parser.error("Use the exact HTTPS dashboard origin, without a path.")
-    pin = local_pin(args.pin_file)
-    with ThreadingHTTPServer((HOST, PORT), handler_for(args.origin, pin)) as server:
+    with ThreadingHTTPServer((HOST, PORT), handler_for(args.origin)) as server:
         print(f"Homeboard maintenance ready on {HOST}:{PORT}", flush=True)
         server.serve_forever()
 

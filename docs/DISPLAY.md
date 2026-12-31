@@ -131,24 +131,23 @@ Install the optional helper on the Pi (not on Unraid), as the desktop user:
 cd ~/homeboardtouch-wake
 git pull --ff-only origin development
 bash pi/install-device-maintenance.sh https://homeboard.example
-cat ~/.config/homeboard/maintenance-pin
 ```
 
 Use your exact HTTPS origin. The installer preserves the existing autostart
 and Chromium profile, creates a separate user service, and installs a
 **HomeBoardTouch** shortcut on the desktop and in the applications menu.
-The PIN is generated randomly, stored in a private local file, and sent
-only to the loopback helper when you choose a maintenance action. Keep it
-private; do not include it in screenshots or share it. The helper binds
-only to 127.0.0.1:8767, checks the exact HTTPS Origin and Host, and rate-limits
-incorrect PIN attempts. Never forward or expose this port. Grant the browser's
-local-network permission for your own Homeboard site if prompted.
+The helper binds only to 127.0.0.1:8767, checks the exact HTTPS Origin and
+Host, and requires an explicit JSON request with a custom header. Never
+forward or expose this port. Grant the browser's local-network permission
+for your own Homeboard site if prompted. No PIN is required: anyone using
+the authenticated kiosk can confirm maintenance actions. Trust the dashboard
+origin; its scripts can also request local maintenance.
 
-Enter the PIN and select **Check device status** to see the Pi's CPU
-temperature, memory, Wi-Fi signal, band and IP. Unavailable measurements
-display as such; this is a snapshot, not continuous polling. Enter the PIN
-again for each action. Reloading HomeBoardTouch refreshes the browser page
-(it does not restart Unraid). Exiting kiosk mode closes only Chromium
+Select **Check device status** to see the Pi's CPU temperature, memory,
+Wi-Fi signal, band and IP. Unavailable measurements display as such; this is
+a snapshot, not continuous polling. Reloading HomeBoardTouch refreshes the
+browser page without needing the helper (it does not restart Unraid).
+Exiting kiosk mode closes only Chromium
 using the dedicated Homeboard kiosk profile; tap the desktop shortcut or
 application-menu entry to return. The desktop may request confirmation the
 first time a launcher is opened. Restart Raspberry Pi uses the normal OS
@@ -164,6 +163,5 @@ installation. The external Blue Iris link remains available on non-kiosk
 browsers only.
 
 To disable: `systemctl --user disable --now homeboard-device-maintenance`.
-To rotate a lost PIN locally, stop the service, remove only
-`~/.config/homeboard/maintenance-pin`, and start the service again to generate
-a new PIN. Do not delete the other Homeboard settings or profile.
+The old maintenance PIN file, if present from an earlier installation, is
+unused and can be left in place. Camera and wake-word pairing are unaffected.
