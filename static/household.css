@@ -265,3 +265,8 @@ html[data-theme]:not([data-theme="legacy"]) #navigation button:focus-visible,htm
 #camera-keyboard-panel input {display:block;width:100%;min-height:44px;margin-top:6px;padding:10px;border-radius:8px;border:1px solid var(--hh-line);background:var(--hh-bg);color:var(--hh-ink);font:inherit;}
 #camera-keyboard-panel button {margin:4px 6px 4px 0;}
 #camera-keyboard-status:empty {display:none;}
+
+.maintenance-data {display:grid;grid-template-columns: minmax(0,1fr) minmax(0,1fr);gap:8px 16px;margin:12px 0;}
+.maintenance-data dt {color:var(--hh-muted);}
+.maintenance-data dd {margin:0;overflow-wrap:anywhere;font-weight:600;}
+#maintenance-confirm {margin:12px 0;padding:12px;border:1px solid var(--hh-line);border-radius:8px;}

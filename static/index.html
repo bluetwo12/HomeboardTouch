@@ -170,7 +170,7 @@
     <header class="view-header"><h1>Cameras</h1><div class="camera-actions">
       <button type="button" class="secondary" id="camera-embed">View here</button>
       <button type="button" class="secondary" id="camera-keyboard-open" hidden>Keyboard</button>
-      <a id="camera-external" class="primary" target="_blank" rel="noopener noreferrer">Open Blue Iris ↗</a>
+      <a id="camera-external" class="primary" hidden target="_blank" rel="noopener noreferrer">Open Blue Iris ↗</a>
     </div></header>
     <p id="camera-hint" role="status">View your existing Blue Iris website. If it cannot display inside this page, open it in a separate tab.</p>
     <section id="camera-keyboard-panel" class="settings-section" hidden>
@@ -201,6 +201,31 @@
       <p id="family-layout-status" role="status"></p>
     </section>
     <section class="settings-section"><h2>Touchscreen on this device</h2><label class="check-line"><input type="checkbox" id="touch-keyboard-enabled"> Use built-in on-screen keyboard</label><p>This setting applies only to this browser.</p></section>
+    <section id="device-maintenance" class="settings-section" hidden>
+      <h2>Device maintenance</h2>
+      <p>Controls this Raspberry Pi only. Use the private eight-digit PIN from the Pi setup.</p>
+      <label>Maintenance PIN<input id="maintenance-pin" type="password" inputmode="numeric" autocomplete="off" maxlength="8" placeholder="8 digits"></label>
+      <div class="camera-actions">
+        <button type="button" class="secondary" id="maintenance-status-button">Check device status</button>
+        <button type="button" class="secondary" id="maintenance-reload">Reload HomeBoardTouch</button>
+        <button type="button" class="secondary" id="maintenance-exit">Exit kiosk to desktop</button>
+        <button type="button" class="secondary" id="maintenance-reboot">Restart Raspberry Pi</button>
+      </div>
+      <div id="maintenance-confirm" hidden>
+        <p id="maintenance-confirm-message"></p>
+        <div class="camera-actions"><button type="button" class="primary" id="maintenance-confirm-yes">Confirm</button><button type="button" class="secondary" id="maintenance-confirm-no">Cancel</button></div>
+      </div>
+      <p id="maintenance-message" role="status" aria-live="polite"></p>
+      <dl id="maintenance-data" class="maintenance-data" hidden>
+        <dt>CPU temperature</dt><dd id="maintenance-temperature"></dd>
+        <dt>Memory used</dt><dd id="maintenance-memory"></dd>
+        <dt>Wi-Fi network</dt><dd id="maintenance-wifi"></dd>
+        <dt>Signal strength</dt><dd id="maintenance-signal"></dd>
+        <dt>Wi-Fi frequency</dt><dd id="maintenance-frequency"></dd>
+        <dt>Wi-Fi IP address</dt><dd id="maintenance-ip"></dd>
+      </dl>
+      <p>After exiting kiosk mode, tap the HomeBoardTouch desktop shortcut to return.</p>
+    </section>
     <p id="settings-status" role="status"></p>
     <section id="wake-settings" class="settings-section" hidden>
       <h2>Hands-free assistant on this device</h2>
@@ -559,6 +584,7 @@
 <script src="extras.js"></script>
 <script src="wake.js"></script>
 <script src="camera-keyboard.js"></script>
+<script src="device-maintenance.js"></script>
 <script src="app.js"></script>
 <script src="keyboard.js"></script>
 </body>

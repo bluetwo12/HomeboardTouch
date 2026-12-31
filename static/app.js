@@ -422,6 +422,7 @@ async function startFrame() {
   if (!cfg.screensaver?.enabled || asleep || !frame.hidden) return;
   if (document.querySelector("dialog[open]:not(#weather-radar-dialog)")) { resetIdle(); return; }
   if ($("weather-radar-dialog").open) $("weather-radar-dialog").close();
+  clearDeviceMaintenance();
   const session = ++frameSession;
   frame.dataset.mode = cfg.screensaver.mode === "weather" ? "weather" : "photos";
   frame.hidden = false;
@@ -583,6 +584,7 @@ async function loadSleep() {
     $("sleep").hidden = !asleep;
     document.body.classList.toggle("weather-paused-sleep",asleep);
     if (asleep) {
+      clearDeviceMaintenance();
       $("weather-radar-dialog").close();
       stopCameraEmbed();
       stopFrame();

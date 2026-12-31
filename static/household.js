@@ -37,6 +37,7 @@ async function initHousehold() {
   $("sign-out").addEventListener("click", async () => {
     try {
       stopCameraEmbed();
+      clearDeviceMaintenance();
       disableWake();
       await requestJSON("/api/logout",{method:"POST",headers:writeHeaders()});
       goToLogin();
@@ -64,6 +65,7 @@ async function initHousehold() {
   initWake();
   initCameraShortcut();
   initCameraKeyboard();
+  initDeviceMaintenance();
   refreshGoogleStatus().catch(console.warn);
   const view = new URLSearchParams(location.search).get("view");
   selectView(location.hash.startsWith("#recipe-import=") || view === "recipes" ? "recipes" : view === "settings" ? "settings" : "calendar");
@@ -74,6 +76,7 @@ function selectView(name) {
   if (!["calendar","agenda","recipes","meals","groceries","photos","family","settings","cameras"].includes(name)) return;
   if(name === "cameras" && !cameraShortcut) return;
   if(name !== "cameras") stopCameraEmbed();
+  if(name !== "settings") clearDeviceMaintenance();
   activeView = name;
   const version = ++viewVersion;
   $("board").hidden = name !== "calendar";
@@ -398,10 +401,11 @@ function updateCameraShortcut(value) {
   if (next !== cameraShortcut) stopCameraEmbed();
   cameraShortcut = next;
   $("camera-tab").hidden = !next;
-  if(next) $("camera-external").href = next;
+  $("camera-external").hidden = IS_KIOSK || !next;
+  if(next && !IS_KIOSK) $("camera-external").href = next;
   else {
     $("camera-external").removeAttribute("href");
-    if(activeView === "cameras") selectView("calendar");
+    if(!next && activeView === "cameras") selectView("calendar");
   }
 }
 function stopCameraEmbed() {
@@ -412,6 +416,7 @@ function stopCameraEmbed() {
   if (typeof cancelCameraTyping === "function") cancelCameraTyping();
 }
 function initCameraShortcut() {
+  if (IS_KIOSK) $("camera-hint").textContent = "View Blue Iris inside HomeBoardTouch. Use a separate device to open the external camera website.";
   $("camera-embed").onclick = () => {
     const frame = $("camera-frame");
     if(!frame.hidden) { stopCameraEmbed(); return; }
